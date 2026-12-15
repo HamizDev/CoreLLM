@@ -218,7 +218,7 @@ This public snapshot has been sanitized:
 > ```bash
 > cat PeakLLM-developer.ipa.part1 PeakLLM-developer.ipa.part2 > PeakLLM-developer.ipa
 > ```
-> 两个 IPA 均**不包含**描述文件、证书、私钥或代码签名。非越狱设备安装前请使用自己的 Apple ID / 开发证书重签（Xcode、AltStore/SideStore、Sideloadly、Feather 或 iOS App Signer）。
+> 两个 IPA 均**不包含**描述文件、个人证书、私钥或个人代码签名（主程序、vendor 二进制与包元数据均为未签名状态；部分第三方运行时框架可能保留其上游签名）。非越狱设备安装前请使用自己的 Apple ID / 开发证书重签（Xcode、AltStore/SideStore、Sideloadly、Feather 或 iOS App Signer）。
 
 ## 核心特性
 
