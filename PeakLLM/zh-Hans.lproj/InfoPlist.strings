@@ -1,0 +1,15 @@
+"NSBluetoothAlwaysUsageDescription" = "扫描附近蓝牙设备。";
+"NSCalendarsFullAccessUsageDescription" = "读取日历，以查看和整理日程。";
+"NSCalendarsUsageDescription" = "读取日历，以查看和整理日程。";
+"NSCameraUsageDescription" = "拍照并发送给模型分析。";
+"NSContactsUsageDescription" = "读取通讯录，以完成联系人和电话号码查询。";
+"NSFaceIDUsageDescription" = "验证身份后执行敏感操作。";
+"NSLocalNetworkUsageDescription" = "从同一局域网内的电脑下载本地 GGUF 模型文件；Developer 版还用于内置 SSH/SFTP 服务。";
+"NSLocationWhenInUseUsageDescription" = "获取当前位置，以完成定位、天气和附近信息查询。";
+"NSMicrophoneUsageDescription" = "录制语音或进行语音识别。";
+"NSMotionUsageDescription" = "读取运动传感器和步数。";
+"NSPhotoLibraryAddUsageDescription" = "把图片保存到系统相册。";
+"NSPhotoLibraryUsageDescription" = "选择图片发送给本地视觉模型进行分析。图片不会上传到任何服务器。";
+"NSRemindersFullAccessUsageDescription" = "读取提醒事项，以查看和整理待办。";
+"NSRemindersUsageDescription" = "读取提醒事项，以查看和整理待办。";
+"NSSpeechRecognitionUsageDescription" = "把录音转换为文字。";

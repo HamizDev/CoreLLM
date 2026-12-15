@@ -1,0 +1,8 @@
+{
+  "id": "my-openai-compatible",
+  "name": "My Provider",
+  "baseURL": "https://api.example.com/v1",
+  "apiProtocol": "openai",
+  "models": ["my-model-a", "my-model-b"],
+  "keyHint": "sk-..."
+}

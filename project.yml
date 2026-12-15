@@ -1,0 +1,66 @@
+name: PeakLLM
+options:
+  bundleIdPrefix: com.peakllm
+  deploymentTarget:
+    iOS: "27.0"
+  xcodeVersion: "27.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+configs:
+  Release: release
+  ReleaseDev: release
+settings:
+  base:
+    DEVELOPMENT_TEAM: YOURTEAMID
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "27.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    SWIFT_STRICT_CONCURRENCY: minimal
+    SWIFT_OBJC_BRIDGING_HEADER: PeakLLM/PeakLLM-Bridging-Header.h
+    OTHER_LDFLAGS: "$(inherited) -lsandbox"
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGN_IDENTITY: ""
+    ARCHS: arm64
+    EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
+    HEADER_SEARCH_PATHS: "$(inherited) $(SRCROOT)/vendor/libssh/include"
+targets:
+  PeakLLM:
+    type: application
+    platform: iOS
+    sources:
+      - path: PeakLLM
+        excludes:
+          - Info.plist
+          - Resources/bari_py
+      - path: PeakLLM/Resources/bari_py
+        type: folder
+    dependencies:
+      - framework: ../Frameworks/build-apple/llama.xcframework
+        embed: true
+        codeSign: false
+      - sdk: FileProvider.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.peakllm.app
+        PRODUCT_NAME: PeakLLM
+        INFOPLIST_FILE: PeakLLM/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        GENERATE_INFOPLIST_FILE: NO
+        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: "1.0"
+        SWIFT_EMIT_LOC_STRINGS: NO
+        ENABLE_PREVIEWS: NO
+      configs:
+        Release:
+          PRODUCT_NAME: PeakLLM
+        ReleaseDev:
+          PRODUCT_NAME: PeakLLMDev
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) PEAKLLM_DEVELOPER"
+          GCC_PREPROCESSOR_DEFINITIONS: "$(inherited) PEAKLLM_DEVELOPER=1"
+          OTHER_LDFLAGS: "$(inherited) -L$(SRCROOT)/vendor/libssh -weak-lssh"

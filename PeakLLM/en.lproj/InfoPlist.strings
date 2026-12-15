@@ -1,0 +1,15 @@
+"NSBluetoothAlwaysUsageDescription" = "Scan for nearby Bluetooth devices.";
+"NSCalendarsFullAccessUsageDescription" = "Read calendars to view and organize events.";
+"NSCalendarsUsageDescription" = "Read calendars to view and organize events.";
+"NSCameraUsageDescription" = "Take photos and send them to the model for analysis.";
+"NSContactsUsageDescription" = "Read contacts to look up people, phone numbers, and email addresses.";
+"NSFaceIDUsageDescription" = "Authenticate before sensitive actions.";
+"NSLocalNetworkUsageDescription" = "Download GGUF models from a computer on the same local network. The Developer build also uses it for the built-in SSH/SFTP server.";
+"NSLocationWhenInUseUsageDescription" = "Get the current location for maps, weather, and nearby information.";
+"NSMicrophoneUsageDescription" = "Record audio or use speech recognition.";
+"NSMotionUsageDescription" = "Read motion sensors and step counts.";
+"NSPhotoLibraryAddUsageDescription" = "Save images to the system photo library.";
+"NSPhotoLibraryUsageDescription" = "Choose photos for local vision models. Images stay on this device.";
+"NSRemindersFullAccessUsageDescription" = "Read reminders to view and organize tasks.";
+"NSRemindersUsageDescription" = "Read reminders to view and organize tasks.";
+"NSSpeechRecognitionUsageDescription" = "Transcribe recorded audio into text.";
