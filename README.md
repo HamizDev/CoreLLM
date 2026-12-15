@@ -12,7 +12,7 @@ PeakLLM is a fully offline, privacy-first LLM application and developer workspac
 > ```bash
 > cat PeakLLM-developer.ipa.part1 PeakLLM-developer.ipa.part2 > PeakLLM-developer.ipa
 > ```
-> Both IPAs have **no embedded provisioning profiles, certificates, private keys, or code signatures**. Re-sign with your own Apple ID / development certificate (Xcode, AltStore/SideStore, Sideloadly, Feather, or iOS App Signer) before installing on a non-jailbroken device.
+> Both IPAs have **no embedded provisioning profiles, personal certificates, private keys, or personal code signatures** (the main app, vendor binaries, and bundle metadata are unsigned; some third-party runtime frameworks may retain their upstream signatures). Re-sign with your own Apple ID / development certificate (Xcode, AltStore/SideStore, Sideloadly, Feather, or iOS App Signer) before installing on a non-jailbroken device.
 
 ---
 
