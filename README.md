@@ -12,6 +12,7 @@ PeakLLM is a fully offline, privacy-first LLM application and developer workspac
 > ```bash
 > cat PeakLLM-developer.ipa.part1 PeakLLM-developer.ipa.part2 > PeakLLM-developer.ipa
 > ```
+> Or use the helper scripts attached to the Release: `merge-developer-ipa.sh` (macOS/Linux) and `merge-developer-ipa.bat` (Windows). Place them in the same folder as the two parts (or pass the folder to the `.sh` script); they verify the SHA-256 checksums before merging.
 > Both IPAs have **no embedded provisioning profiles, personal certificates, private keys, or personal code signatures** (the main app, vendor binaries, and bundle metadata are unsigned; some third-party runtime frameworks may retain their upstream signatures). Re-sign with your own Apple ID / development certificate (Xcode, AltStore/SideStore, Sideloadly, Feather, or iOS App Signer) before installing on a non-jailbroken device.
 
 ---
@@ -218,6 +219,7 @@ This public snapshot has been sanitized:
 > ```bash
 > cat PeakLLM-developer.ipa.part1 PeakLLM-developer.ipa.part2 > PeakLLM-developer.ipa
 > ```
+> 也可使用 Release 附件中的辅助脚本：`merge-developer-ipa.sh`（macOS/Linux）与 `merge-developer-ipa.bat`（Windows）。将脚本与两个分卷放在同一目录（或给 `.sh` 传入目录路径），脚本会先校验分卷 SHA-256 再合并。
 > 两个 IPA 均**不包含**描述文件、个人证书、私钥或个人代码签名（主程序、vendor 二进制与包元数据均为未签名状态；部分第三方运行时框架可能保留其上游签名）。非越狱设备安装前请使用自己的 Apple ID / 开发证书重签（Xcode、AltStore/SideStore、Sideloadly、Feather 或 iOS App Signer）。
 
 ## 核心特性
