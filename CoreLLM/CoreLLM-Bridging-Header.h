@@ -1,0 +1,11 @@
+//
+//  CoreLLM-Bridging-Header.h
+//
+
+#import "Exploits/worse_query.h"
+#import "Exploits/pathleak.h"
+#import "Exploits/Hotd0gShim.h"
+#import "SystemMetrics/ProcessMetricSampler.h"
+#import "SystemMetrics/TraceCapture.h"
+#import "SystemMetrics/FastProcessList.h"
+#import "Workspace/PeakSSHServer.h"

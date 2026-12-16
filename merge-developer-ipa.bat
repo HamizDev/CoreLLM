@@ -16,8 +16,8 @@ if not defined WORK_DIR (
 )
 cd /d "%WORK_DIR%"
 
-set "EXPECT1=9535768d0a21e5e29e47472e2c554baea9a01e702dd5360d6682297ba5175214"
-set "EXPECT2=d8c209afa35b2ea258b6929fd7f402e29245bcfd032e84e227c92342e62f2b80"
+set "EXPECT1="0cbdb23a66ab331576d1b485479362fc8bec7a2114cf3dd9c848b97ff6b8ec39"
+set "EXPECT2="d6d19cac238d75336be83e07c9e86d74f201e545f4e7eb6e9650a355998bd9ec"
 
 where powershell >nul 2>&1
 if not errorlevel 1 (

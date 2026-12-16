@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Build PeakLLM Public (Release) and Developer (ReleaseDev) variants and package
+# Build CoreLLM Public (Release) and Developer (ReleaseDev) variants and package
 # unsigned IPAs under dist/. Optionally sign + install when signing environment
 # variables are provided.
 #
@@ -37,7 +37,7 @@ strip_signature_and_profile() {
 package_unsigned_ipa() {
   local app="$1" out="$2"
   local stage
-  stage="$(mktemp -d "${TMPDIR:-/tmp}/peakllm-ipa.XXXXXX")"
+  stage="$(mktemp -d "${TMPDIR:-/tmp}/corellm-ipa.XXXXXX")"
   mkdir -p "$stage/Payload"
   cp -R "$app" "$stage/Payload/"
   rm -f "$out"
@@ -49,7 +49,7 @@ build_variant() {
   local variant="$1" config="$2" name="$3"
   local app="$ROOT/build/Build/Products/$config-iphoneos/$name.app"
   echo "==> $variant ($config / $name.app)"
-  xcodebuild -project PeakLLM.xcodeproj -scheme PeakLLM -configuration "$config" \
+  xcodebuild -project CoreLLM.xcodeproj -scheme CoreLLM -configuration "$config" \
     -sdk iphoneos -destination 'generic/platform=iOS' \
     -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build -quiet
 
@@ -69,7 +69,7 @@ build_variant() {
       rsync -a "$ASHELL_RUNTIME/Frameworks/" "$app/Frameworks/"
       if [[ -d "$ASHELL_RUNTIME/root" ]]; then
         rsync -a --exclude 'PrivacyInfo.xcprivacy' --exclude 'Info.plist' \
-          --exclude 'PeakLLM*' --exclude 'CoreLLM*' --exclude '_CodeSignature' --exclude 'localCertificate*' \
+          --exclude 'CoreLLM*' --exclude 'CoreLLM*' --exclude '_CodeSignature' --exclude 'localCertificate*' \
           "$ASHELL_RUNTIME/root/" "$app/"
       fi
     fi

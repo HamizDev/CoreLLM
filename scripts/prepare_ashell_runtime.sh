@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -euo pipefail
 
-# 从 Terminal.ipa（a-Shell 2.3.2 完整版）准备嵌入 PeakLLM Developer 的运行时。
+# 从 Terminal.ipa（a-Shell 2.3.2 完整版）准备嵌入 CoreLLM Developer 的运行时。
 # 用法：scripts/prepare_ashell_runtime.sh /path/to/Terminal.ipa
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 IPA="${1:-$ROOT/../a-Shell_2.4.0.ipa}"

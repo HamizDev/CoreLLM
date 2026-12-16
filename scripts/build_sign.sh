@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Build and sign PeakLLM Public, then optionally install and launch it on a device.
+# Build and sign CoreLLM Public, then optionally install and launch it on a device.
 # All signing values come from environment variables so no credentials live in source.
 #
 # Required:
@@ -17,7 +17,7 @@ APP="$ROOT/build/Build/Products/Release-iphoneos/CoreLLM.app"
 
 cd "$ROOT"
 if command -v xcodegen >/dev/null 2>&1; then xcodegen generate >/dev/null; fi
-xcodebuild -project PeakLLM.xcodeproj -scheme PeakLLM -configuration Release \
+xcodebuild -project CoreLLM.xcodeproj -scheme CoreLLM -configuration Release \
   -sdk iphoneos -destination 'generic/platform=iOS' \
   -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build -quiet
 
