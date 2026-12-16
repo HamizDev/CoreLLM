@@ -10,7 +10,7 @@ APP = (ROOT / "AppState.swift").read_text()
 class DocumentAttachmentTests(unittest.TestCase):
     def test_import_cap_applies_to_metadata_and_streamed_bytes(self):
         self.assertIn("let limit = 32 * 1024 * 1024", CHAT)
-        self.assertIn("size > limit", CHAT)
+        self.assertIn("fileLength <= UInt64(maxFileBytes)", CHAT)
         self.assertIn("data.count + chunk.count <= limit", CHAT)
 
     def test_docx_reads_only_bounded_wordprocessingml_body(self):

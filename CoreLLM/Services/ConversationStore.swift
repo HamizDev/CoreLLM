@@ -1,5 +1,15 @@
 import Foundation
 
+/// An application-owned draft file, never a URL granted directly by a provider.
+struct StagedChatAttachment: Sendable {
+    let url: URL
+    let byteCount: Int
+
+    func discard() {
+        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+    }
+}
+
 final class ConversationStore {
     static let shared = ConversationStore()
 
@@ -38,8 +48,33 @@ final class ConversationStore {
 
     func saveWithAttachment(_ conversation: Conversation,
                             attachment: LocalChatAttachment, bytes: Data) throws {
-        guard bytes.count == attachment.byteCount,
-              let destination = attachmentURL(attachment, conversationID: conversation.id, mustExist: false) else {
+        guard bytes.count == attachment.byteCount else { throw CocoaError(.fileWriteUnknown) }
+        try commitAttachment(conversation, attachment: attachment) { destination in
+            try bytes.write(to: destination, options: [.atomic, .completeFileProtection])
+        }
+    }
+
+    func saveWithAttachment(_ conversation: Conversation, attachment: LocalChatAttachment,
+                            staged: StagedChatAttachment) throws {
+        let values = try staged.url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true, values.fileSize == staged.byteCount,
+              staged.byteCount == attachment.byteCount else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let files = FileManager.default
+        try commitAttachment(conversation, attachment: attachment, rollback: { destination in
+            if !files.fileExists(atPath: staged.url.path), files.fileExists(atPath: destination.path) {
+                try files.moveItem(at: destination, to: staged.url)
+            }
+        }) { destination in
+            try files.moveItem(at: staged.url, to: destination)
+        }
+    }
+
+    private func commitAttachment(_ conversation: Conversation, attachment: LocalChatAttachment,
+                                  rollback: (URL) throws -> Void = { _ in },
+                                  write: (URL) throws -> Void) throws {
+        guard let destination = attachmentURL(attachment, conversationID: conversation.id, mustExist: false) else {
             throw CocoaError(.fileWriteInvalidFileName)
         }
         let parent = destination.deletingLastPathComponent()
@@ -50,9 +85,10 @@ final class ConversationStore {
             var properties = URLResourceValues()
             properties.isExcludedFromBackup = true
             try root.setResourceValues(properties)
-            try bytes.write(to: destination, options: [.atomic, .completeFileProtection])
+            try write(destination)
             try writeConversation(conversation)
         } catch {
+            try rollback(destination)
             try? files.removeItem(at: parent)
             throw error
         }

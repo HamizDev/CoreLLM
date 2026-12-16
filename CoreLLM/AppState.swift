@@ -1133,7 +1133,20 @@ final class AppState {
 
     // Binary items are local conversation records, not Agent inputs or provider uploads.
     func saveLocalBinaryAttachment(name: String, bytes: Data, note: String) throws {
-        let attachment = LocalChatAttachment(name: name, byteCount: bytes.count)
+        try persistLocalAttachment(name: name, byteCount: bytes.count, note: note) { conversation, attachment in
+            try ConversationStore.shared.saveWithAttachment(conversation, attachment: attachment, bytes: bytes)
+        }
+    }
+
+    func saveLocalBinaryAttachment(name: String, staged: StagedChatAttachment, note: String) throws {
+        try persistLocalAttachment(name: name, byteCount: staged.byteCount, note: note) { conversation, attachment in
+            try ConversationStore.shared.saveWithAttachment(conversation, attachment: attachment, staged: staged)
+        }
+    }
+
+    private func persistLocalAttachment(name: String, byteCount: Int, note: String,
+                                        save: (Conversation, LocalChatAttachment) throws -> Void) throws {
+        let attachment = LocalChatAttachment(name: name, byteCount: byteCount)
         var message = ChatMessage.user(note)
         message.localAttachment = attachment
         message.fileName = name
@@ -1151,7 +1164,7 @@ final class AppState {
         conversation.modelID = settings.selectedModelID
         conversation.modelName = settings.useSystemModel ? "Apple 系统模型" : selectedModel?.shortName
 
-        try ConversationStore.shared.saveWithAttachment(conversation, attachment: attachment, bytes: bytes)
+        try save(conversation, attachment)
         messages.append(message)
         currentTitle = conversation.title
         refreshConversations()

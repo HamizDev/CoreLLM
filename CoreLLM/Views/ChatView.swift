@@ -16,6 +16,7 @@ struct ChatView: View {
     @State private var attachedImage: Data?
     @State private var attachedImageName: String?
     @State private var attachedBinaryFile: Data?
+    @State private var stagedOriginal: StagedChatAttachment?
     @State private var attachedFileText: String?
     @State private var attachedFileName: String?
     @State private var showFileImporter = false
@@ -581,7 +582,7 @@ struct ChatView: View {
                     .font(.caption)
                     .foregroundStyle(Theme.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
-            } else if attachedBinaryFile != nil {
+            } else if attachedBinaryFile != nil || stagedOriginal != nil {
                 Text(L10n.t("本机附件 · 不会上传给模型"))
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
@@ -669,16 +670,27 @@ struct ChatView: View {
 
     private var canSendInput: Bool {
         guard !isReadingFile, !isTakingPhoto else { return false }
-        if attachedBinaryFile != nil && app.chatBusy { return false }
+        if (attachedBinaryFile != nil || stagedOriginal != nil) && app.chatBusy { return false }
         return !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || attachedImage != nil
             || attachedFileText != nil
             || attachedBinaryFile != nil
+            || stagedOriginal != nil
     }
 
     private func sendOrInterject() {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSendInput else { return }
+        if let staged = stagedOriginal, let name = attachedFileName {
+            do {
+                try app.saveLocalBinaryAttachment(name: name, staged: staged, note: text)
+                input = ""
+                clearAttachments()
+            } catch {
+                fileImportError = L10n.t("无法保存大文件，请检查可用空间后重试。")
+            }
+            return
+        }
         if let bytes = attachedBinaryFile, let name = attachedFileName {
             do {
                 try app.saveLocalBinaryAttachment(name: name, bytes: bytes, note: text)
@@ -709,7 +721,13 @@ struct ChatView: View {
         }
     }
 
+    private func discardStagedFile() {
+        stagedOriginal?.discard()
+        stagedOriginal = nil
+    }
+
     private func clearAttachments() {
+        discardStagedFile()
         attachedImage = nil
         attachedImageName = nil
         attachedBinaryFile = nil
@@ -730,6 +748,7 @@ struct ChatView: View {
             // 优先使用 Metal/CoreImage (CILanczosScaleTransform) 在 GPU 上缩放，降低 CPU 与大图内存占用。
             let jpeg = GPURender.downscaleJPEG(image, maxDimension: 1280, quality: 0.82) ?? data
             await MainActor.run {
+                discardStagedFile()
                 attachedImage = jpeg
                 attachedImageName = "图片.jpg"
                 fileImportError = nil
@@ -757,6 +776,7 @@ struct ChatView: View {
                     }.value
                     switch payload {
                     case .text(let text, let truncated):
+                        discardStagedFile()
                         attachedBinaryFile = nil
                         attachedFileText = text
                         attachedFileName = url.lastPathComponent
@@ -774,6 +794,7 @@ struct ChatView: View {
                             stageLocalFile(data, name: url.lastPathComponent)
                             break
                         }
+                        discardStagedFile()
                         attachedImage = jpeg
                         attachedImageName = (url.deletingPathExtension().lastPathComponent) + ".jpg"
                         attachedBinaryFile = nil
@@ -782,6 +803,15 @@ struct ChatView: View {
                         fileImportTruncated = false
                     case .binary(let data):
                         stageLocalFile(data, name: url.lastPathComponent)
+                    case .staged(let original):
+                        discardStagedFile()
+                        stagedOriginal = original
+                        attachedBinaryFile = nil
+                        attachedFileText = nil
+                        attachedFileName = url.lastPathComponent
+                        fileImportTruncated = false
+                        attachedImage = nil
+                        attachedImageName = nil
                     }
                 } catch let reason as FileImportError {
                     fileImportError = L10n.t(reason.message)
@@ -795,6 +825,7 @@ struct ChatView: View {
     }
 
     private func stageLocalFile(_ bytes: Data, name: String) {
+        discardStagedFile()
         attachedBinaryFile = bytes
         attachedFileText = nil
         attachedFileName = name
@@ -807,13 +838,15 @@ struct ChatView: View {
         case text(String, truncated: Bool)
         case image(Data)
         case binary(Data)
+        case staged(StagedChatAttachment)
     }
 
     private enum FileImportError: Error {
-        case tooLarge, unsupported
+        case tooLarge, lowStorage, unsupported
         var message: String {
             switch self {
-            case .tooLarge: return "文件超过 32 MB，请先拆分或压缩。"
+            case .tooLarge: return "文件超过 512 MB，请切成小文件后附到聊天。"
+            case .lowStorage: return "本机可用空间不足，无法保留这份附件。"
             case .unsupported: return "请选择单个文件，而不是文件夹。"
             }
         }
@@ -839,7 +872,6 @@ struct ChatView: View {
         let values = try file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentTypeKey])
         guard values.isRegularFile == true else { throw FileImportError.unsupported }
         let limit = 32 * 1024 * 1024
-        if let size = values.fileSize, size > limit { throw FileImportError.tooLarge }
 
         let inferred = UTType(filenameExtension: file.pathExtension)
         let isImage = [values.contentType, inferred].contains { $0?.conforms(to: .image) == true }
@@ -851,13 +883,34 @@ struct ChatView: View {
 
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
+        let maxFileBytes = 512 * 1024 * 1024
+        let fileLength = try handle.seekToEnd()
+        guard fileLength <= UInt64(maxFileBytes) else { throw FileImportError.tooLarge }
+        try handle.seek(toOffset: 0)
+        let maxCharacters = 200_000
+        if fileLength > UInt64(limit) {
+            // Only PDFKit receives a file URL for page-based analysis. Archives,
+            // executables, and unrecognized large files remain inert originals.
+            if isPDF, let doc = PDFDocument(url: file),
+               let (text, truncated) = readPDFText(doc, maxCharacters: maxCharacters) {
+                return .text(text, truncated: truncated)
+            }
+            let knownText = [values.contentType, inferred].contains { $0?.conforms(to: .text) == true }
+                || ["ips", "log", "txt", "csv", "md", "json", "jsonl"].contains(file.pathExtension.lowercased())
+            if knownText, !opaque, !isPDF, !isImage,
+               let head = try handle.read(upToCount: 768 * 1024),
+               let text = decodeTextPrefix(head),
+               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return .text(String(text.prefix(maxCharacters)), truncated: true)
+            }
+            return .staged(try stageSelectedFile(handle, expectedBytes: Int(fileLength), cap: maxFileBytes))
+        }
         var data = Data()
         while let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
             guard data.count + chunk.count <= limit else { throw FileImportError.tooLarge }
             data.append(chunk)
         }
 
-        let maxCharacters = 200_000
         if file.pathExtension.lowercased() == "docx" {
             guard let (text, truncated) = readDOCXText(data, maxCharacters: maxCharacters) else {
                 return .binary(data)
@@ -867,50 +920,105 @@ struct ChatView: View {
         if opaque { return .binary(data) }
         if isImage { return .image(data) }
 
+        if isPDF {
+            guard let document = PDFDocument(data: data),
+                  let (text, truncated) = readPDFText(document, maxCharacters: maxCharacters) else {
+                return .binary(data)
+            }
+            return .text(text, truncated: truncated)
+        }
+        let isUTF16 = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+        let decoded = isUTF16 ? String(data: data, encoding: .utf16) : String(data: data, encoding: .utf8)
+        guard let decoded,
+              !decoded.unicodeScalars.contains(where: {
+                  $0.value < 32 && ![9, 10, 12, 13].contains($0.value)
+              }) else { return .binary(data) }
+        let prefix = decoded.prefix(maxCharacters)
+        let text = String(prefix)
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .binary(data) }
+        return .text(text, truncated: prefix.endIndex != decoded.endIndex)
+    }
+
+    nonisolated private static func decodeTextPrefix(_ data: Data) -> String? {
+        let utf16 = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+        // A byte window can end mid-scalar; drop at most the incomplete last scalar.
+        for removed in 0...min(3, data.count) {
+            let candidate = data.dropLast(removed)
+            if utf16 && candidate.count % 2 != 0 { continue }
+            guard let text = String(data: candidate, encoding: utf16 ? .utf16 : .utf8) else { continue }
+            guard !text.unicodeScalars.contains(where: {
+                $0.value < 32 && ![9, 10, 12, 13].contains($0.value)
+            }) else { return nil }
+            return text
+        }
+        return nil
+    }
+
+    nonisolated private static func stageSelectedFile(_ input: FileHandle, expectedBytes: Int,
+                                                      cap: Int) throws -> StagedChatAttachment {
+        let files = FileManager.default
+        let base = files.temporaryDirectory
+        if let capacity = try? base.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            .volumeAvailableCapacityForImportantUsage,
+           capacity < Int64(expectedBytes) + 32 * 1024 * 1024 {
+            throw FileImportError.lowStorage
+        }
+        let folder = base.appendingPathComponent("CoreLLMChatDrafts", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let payload = folder.appendingPathComponent("original", isDirectory: false)
+        var ready = false
+        defer { if !ready { try? files.removeItem(at: folder) } }
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data().write(to: payload, options: .completeFileProtection)
+        let output = try FileHandle(forWritingTo: payload)
+        defer { try? output.close() }
+
+        // PDFKit may have moved a different file descriptor; explicitly rewind ours.
+        try input.seek(toOffset: 0)
+        var written = 0
+        while let chunk = try input.read(upToCount: 256 * 1024), !chunk.isEmpty {
+            try Task.checkCancellation()
+            guard written + chunk.count <= cap else { throw FileImportError.tooLarge }
+            try output.write(contentsOf: chunk)
+            written += chunk.count
+        }
+        guard written == expectedBytes else { throw CocoaError(.fileReadCorruptFile) }
+        try output.close()
+        ready = true
+        return StagedChatAttachment(url: payload, byteCount: written)
+    }
+
+    nonisolated private static func readPDFText(_ document: PDFDocument,
+                                                maxCharacters: Int) -> (String, Bool)? {
+        guard !document.isLocked else { return nil }
         var text = ""
         var truncated = false
-        if isPDF {
-            guard let document = PDFDocument(data: data), !document.isLocked else { return .binary(data) }
-            let maxPDFPages = 120
-            let maxScannedPages = 12
-            var scannedPages = 0
-            var remaining = maxCharacters
-            let pagesToRead = min(document.pageCount, maxPDFPages)
-            truncated = pagesToRead < document.pageCount
-            for index in 0..<pagesToRead {
-                if remaining == 0 { truncated = true; break }
-                guard let pdfPage = document.page(at: index) else { truncated = true; break }
-                let page = pdfPage
-                var pageText = page.string ?? ""
-                if pageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    guard scannedPages < maxScannedPages else { truncated = true; break }
-                    scannedPages += 1
-                    pageText = (try? recognizeScannedPage(page)) ?? ""
-                    if pageText.isEmpty { truncated = true }
-                }
-                guard !pageText.isEmpty else { continue }
-                let block = "\(text.isEmpty ? "" : "\n\n")[PDF 第 \(index + 1) 页]\n" + pageText
-                let prefix = block.prefix(remaining)
-                text.append(contentsOf: prefix)
-                remaining -= prefix.count
-                if prefix.endIndex != block.endIndex { truncated = true; break }
+        let maxPDFPages = 120
+        let maxScannedPages = 12
+        var scannedPages = 0
+        var remaining = maxCharacters
+        let pagesToRead = min(document.pageCount, maxPDFPages)
+        truncated = pagesToRead < document.pageCount
+        for index in 0..<pagesToRead {
+            if remaining == 0 { truncated = true; break }
+            guard let pdfPage = document.page(at: index) else { truncated = true; break }
+            let page = pdfPage
+            var pageText = page.string ?? ""
+            if pageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                guard scannedPages < maxScannedPages else { truncated = true; break }
+                scannedPages += 1
+                pageText = (try? recognizeScannedPage(page)) ?? ""
+                if pageText.isEmpty { truncated = true }
             }
-        } else {
-            let isUTF16 = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
-            let decoded = isUTF16 ? String(data: data, encoding: .utf16) : String(data: data, encoding: .utf8)
-            guard let decoded,
-                  !decoded.unicodeScalars.contains(where: {
-                      $0.value < 32 && ![9, 10, 12, 13].contains($0.value)
-                  }) else { return .binary(data) }
-            let prefix = decoded.prefix(maxCharacters)
-            text = String(prefix)
-            truncated = prefix.endIndex != decoded.endIndex
+            guard !pageText.isEmpty else { continue }
+            let block = "\(text.isEmpty ? "" : "\n\n")[PDF 第 \(index + 1) 页]\n" + pageText
+            let prefix = block.prefix(remaining)
+            text.append(contentsOf: prefix)
+            remaining -= prefix.count
+            if prefix.endIndex != block.endIndex { truncated = true; break }
         }
-
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return .binary(data)
-        }
-        return .text(text, truncated: truncated)
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return (text, truncated)
     }
 
     nonisolated private static func readDOCXText(_ data: Data, maxCharacters: Int) -> (String, Bool)? {
@@ -1049,6 +1157,7 @@ struct ChatView: View {
                             .foregroundStyle(Theme.textSecondary)
                             .lineLimit(1)
                         Button {
+                            discardStagedFile()
                             attachedBinaryFile = nil
                             attachedFileText = nil
                             attachedFileName = nil
@@ -1084,6 +1193,7 @@ struct ChatView: View {
                     fileImportError = L10n.t("无法读取这张照片")
                     return
                 }
+                discardStagedFile()
                 attachedImage = jpeg
                 attachedImageName = "照片.jpg"
                 attachedBinaryFile = nil
@@ -1232,7 +1342,7 @@ struct ChatView: View {
         .disabled(!enabled)
         .animation(reduceComposerMotion ? nil : .easeInOut(duration: 0.18), value: shouldStop)
         .accessibilityLabel(L10n.t(shouldStop ? "停止生成"
-            : attachedBinaryFile != nil ? "保存本机附件" : app.chatBusy ? "插入对话" : "发送"))
+            : (attachedBinaryFile != nil || stagedOriginal != nil) ? "保存本机附件" : app.chatBusy ? "插入对话" : "发送"))
     }
 
 }
