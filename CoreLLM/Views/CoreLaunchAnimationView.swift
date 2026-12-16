@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 启动过渡动画：仅显示发光的 CoreLLM 字母，高光与明暗沿字母不断交替渐变，
 /// 直到应用界面准备好后淡出。深色模式黑色背景、浅色模式白色背景。
-struct PeakLaunchAnimationView: View {
+struct CoreLaunchAnimationView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {

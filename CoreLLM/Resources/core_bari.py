@@ -205,9 +205,9 @@ def cmd_pair(args):
         os.makedirs(exports, exist_ok=True)
         state.write_private(os.path.join(exports, "pairing.plist"), record.remote_only_xml())
         docs = os.path.dirname(state.home())
-        peak_dir = os.path.join(docs, "CoreLLM")
-        os.makedirs(peak_dir, exist_ok=True)
-        state.write_private(os.path.join(peak_dir, "pairing.plist"), record.to_xml())
+        core_dir = os.path.join(docs, "CoreLLM")
+        os.makedirs(core_dir, exist_ok=True)
+        state.write_private(os.path.join(core_dir, "pairing.plist"), record.to_xml())
     except OSError as exc:
         flush(state="failed", error="配对成功但保存 pairing.plist 失败：%s" % exc)
         try:
@@ -266,7 +266,7 @@ def cmd_deletepair(args):
     for path in (flow.record_path(),
                  os.path.join(state.exports(), "pairing.plist"),
                  os.path.join(os.path.dirname(state.home()), "CoreLLM", "pairing.plist"),
-                 os.path.join(state.home(), "peak-pair-status.json"),
+                 os.path.join(state.home(), "core-pair-status.json"),
                  os.path.join(state.home(), "device-port")):
         try:
             if os.path.exists(path):
@@ -314,7 +314,7 @@ def collect_status():
         "ifconfig": info.get("how"),
         "paired": record is not None,
         "pairing_file": flow.record_path(),
-        "pair_status": read_pair_status(os.path.join(state.home(), "peak-pair-status.json")),
+        "pair_status": read_pair_status(os.path.join(state.home(), "core-pair-status.json")),
         "expo": None,
         "ts": time.time(),
     }
@@ -630,13 +630,13 @@ def _safe_version(name):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="peak_bari", add_help=True)
+    parser = argparse.ArgumentParser(prog="core_bari", add_help=True)
     sub = parser.add_subparsers(dest="command")
 
     p = sub.add_parser("pair")
     p.add_argument("--name", default="CoreLLM")
-    p.add_argument("--status", default="/tmp/peak-pair-status.json")
-    p.add_argument("--cancel", default="/tmp/peak-pair-cancel")
+    p.add_argument("--status", default="/tmp/core-pair-status.json")
+    p.add_argument("--cancel", default="/tmp/core-pair-cancel")
     p.add_argument("--wait", type=float, default=300.0)
     p.set_defaults(func=cmd_pair)
 

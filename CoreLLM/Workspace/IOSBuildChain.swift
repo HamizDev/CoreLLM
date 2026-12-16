@@ -109,7 +109,7 @@ enum IOSBuildChain {
 
     /// 通过 a-Shell 并发 dash 池执行构建命令（写锁独占、临时清除 wasm clang override）。
     static func runCommand(_ command: String, cwd: String, timeout: TimeInterval = 180) async -> CommandResult {
-        let marker = "__PEAK_RC__="
+        let marker = "__CORE_RC__="
         let wrapped = "dash -c " + quote("( \(command) ) 2>&1; printf '\\n\(marker)%s\\n' $?")
         let raw = await AShellBridge.shared.run(wrapped, cwd: cwd, timeout: timeout,
                                                 exclusive: true, wasmClangDisabled: true)

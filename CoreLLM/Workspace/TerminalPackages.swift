@@ -296,7 +296,7 @@ enum DeveloperTools {
             return debugCompat(command: command, args: args)
         case "watch":
             return L10n.pick(zh: "watch: 行式终端不支持全屏刷新；可用 `while true; do <cmd>; sleep 2; done`（注意设置超时或按停止）。", en: "watch: line-oriented terminals do not support full-screen refresh; use `while true; do <cmd>; sleep 2; done` instead (set a timeout or press stop).")
-        case "coredebug", "coredbg", "peakdebug", "peakdbg", "iosdebug":
+        case "coredebug", "coredbg", "iosdebug":
             return await deviceDebugCLI(args: args, cwd: cwd, timeout: timeout)
         case "xcrun":
             return await IOSBuildChain.xcrun(args: args, cwd: cwd, timeout: timeout)
@@ -668,7 +668,7 @@ enum DeveloperTools {
                 PREFIX=\(prefixPath)
                 PATH 包含 \(prefixPath)/bin
                 a-Shell 运行时：\(AShellBridge.shared.isAvailable ? "已加载" : "未嵌入（仅 Developer 版包含）")
-                SSH/SFTP 服务：\(PeakSSHServerIsRunning() ? "运行中 · \(PeakSSHServerURL())" : "未运行（sshd start）")
+                SSH/SFTP 服务：\(CoreSSHServerIsRunning() ? "运行中 · \(CoreSSHServerURL())" : "未运行（sshd start）")
                 dpkg 套件：\(installed.count) 个
                 """,
                 en: """
@@ -677,7 +677,7 @@ enum DeveloperTools {
                 PREFIX=\(prefixPath)
                 PATH includes \(prefixPath)/bin
                 a-Shell runtime: \(AShellBridge.shared.isAvailable ? "loaded" : "not embedded (Developer edition only)")
-                SSH/SFTP service: \(PeakSSHServerIsRunning() ? "running · \(PeakSSHServerURL())" : "stopped (run sshd start)")
+                SSH/SFTP service: \(CoreSSHServerIsRunning() ? "running · \(CoreSSHServerURL())" : "stopped (run sshd start)")
                 dpkg packages: \(installed.count)
                 """)
         case "on":
@@ -1211,50 +1211,50 @@ enum DeveloperTools {
         switch sub {
         case "start":
             _ = AShellBridge.shared.isAvailable
-            if PeakSSHServerStart() { return PeakSSHServerStatusText() }
-            return L10n.pick(zh: "sshd: 启动失败：\(PeakSSHServerLastError() ?? "unknown")",
-                             en: "sshd: failed to start: \(PeakSSHServerLastError() ?? "unknown")")
+            if CoreSSHServerStart() { return CoreSSHServerStatusText() }
+            return L10n.pick(zh: "sshd: 启动失败：\(CoreSSHServerLastError() ?? "unknown")",
+                             en: "sshd: failed to start: \(CoreSSHServerLastError() ?? "unknown")")
         case "stop":
-            PeakSSHServerStop()
+            CoreSSHServerStop()
             return L10n.pick(zh: "sshd: 已停止", en: "sshd: stopped")
         case "restart":
-            PeakSSHServerStop()
+            CoreSSHServerStop()
             _ = AShellBridge.shared.isAvailable
-            if PeakSSHServerStart() { return PeakSSHServerStatusText() }
-            return L10n.pick(zh: "sshd: 重启失败：\(PeakSSHServerLastError() ?? "unknown")",
-                             en: "sshd: failed to restart: \(PeakSSHServerLastError() ?? "unknown")")
+            if CoreSSHServerStart() { return CoreSSHServerStatusText() }
+            return L10n.pick(zh: "sshd: 重启失败：\(CoreSSHServerLastError() ?? "unknown")",
+                             en: "sshd: failed to restart: \(CoreSSHServerLastError() ?? "unknown")")
         case "port":
             guard let value = rest.first.flatMap({ Int($0) }), value >= 1024, value <= 65535 else {
                 return L10n.pick(
-                    zh: "sshd: 用法 sshd port <1024-65535>（当前 \(PeakSSHServerPort())）",
-                    en: "sshd: Usage: sshd port <1024-65535> (current: \(PeakSSHServerPort()))")
+                    zh: "sshd: 用法 sshd port <1024-65535>（当前 \(CoreSSHServerPort())）",
+                    en: "sshd: Usage: sshd port <1024-65535> (current: \(CoreSSHServerPort()))")
             }
-            let wasRunning = PeakSSHServerIsRunning()
-            if wasRunning { PeakSSHServerStop() }
-            PeakSSHServerSetPort(value)
+            let wasRunning = CoreSSHServerIsRunning()
+            if wasRunning { CoreSSHServerStop() }
+            CoreSSHServerSetPort(value)
             if wasRunning {
                 _ = AShellBridge.shared.isAvailable
-                let ok = PeakSSHServerStart()
+                let ok = CoreSSHServerStart()
                 return ok
-                    ? L10n.pick(zh: "sshd: 端口已改为 \(PeakSSHServerPort())\n\(PeakSSHServerStatusText())",
-                                en: "sshd: port changed to \(PeakSSHServerPort())\n\(PeakSSHServerStatusText())")
-                    : L10n.pick(zh: "sshd: 端口已保存，但重新启动失败：\(PeakSSHServerLastError() ?? "unknown")",
-                                en: "sshd: port saved, but restart failed: \(PeakSSHServerLastError() ?? "unknown")")
+                    ? L10n.pick(zh: "sshd: 端口已改为 \(CoreSSHServerPort())\n\(CoreSSHServerStatusText())",
+                                en: "sshd: port changed to \(CoreSSHServerPort())\n\(CoreSSHServerStatusText())")
+                    : L10n.pick(zh: "sshd: 端口已保存，但重新启动失败：\(CoreSSHServerLastError() ?? "unknown")",
+                                en: "sshd: port saved, but restart failed: \(CoreSSHServerLastError() ?? "unknown")")
             }
-            return L10n.pick(zh: "sshd: 端口已设为 \(PeakSSHServerPort())（下次启动生效）",
-                             en: "sshd: port set to \(PeakSSHServerPort()) (takes effect on next start)")
+            return L10n.pick(zh: "sshd: 端口已设为 \(CoreSSHServerPort())（下次启动生效）",
+                             en: "sshd: port set to \(CoreSSHServerPort()) (takes effect on next start)")
         case "url":
-            return PeakSSHServerURL()
+            return CoreSSHServerURL()
         case "status", "info":
-            return PeakSSHServerStatusText()
+            return CoreSSHServerStatusText()
         case "help", "-h", "--help":
             return L10n.pick(
                 zh: "用法：sshd [status|start|stop|restart|port <n>|url]\n  默认端口 2222；用户 mobile/root/corellm，默认密码 alpine；同时支持 SFTP（根目录为 App Documents）。",
                 en: "Usage: sshd [status|start|stop|restart|port <n>|url]\n  Default port 2222; users mobile/root/corellm, default password alpine; SFTP is also supported (root is App Documents).")
         case "-v", "-V", "--version":
             return L10n.pick(
-                zh: "sshd: CoreLLM 进程内 SSH/SFTP 服务（libssh 4.9.6，OpenSSL 1.1.1w，端口 \(PeakSSHServerPort())）",
-                en: "sshd: CoreLLM in-process SSH/SFTP server (libssh 4.9.6, OpenSSL 1.1.1w, port \(PeakSSHServerPort()))")
+                zh: "sshd: CoreLLM 进程内 SSH/SFTP 服务（libssh 4.9.6，OpenSSL 1.1.1w，端口 \(CoreSSHServerPort())）",
+                en: "sshd: CoreLLM in-process SSH/SFTP server (libssh 4.9.6, OpenSSL 1.1.1w, port \(CoreSSHServerPort()))")
         default:
             return L10n.pick(
                 zh: "sshd: 未知子命令 \(sub)（用法 sshd status|start|stop|restart|port <n>|url）",

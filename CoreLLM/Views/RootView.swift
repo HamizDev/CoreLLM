@@ -66,7 +66,7 @@ struct RootView: View {
         }
         .overlay {
             if showLaunchAnimation {
-                PeakLaunchAnimationView()
+                CoreLaunchAnimationView()
                     .transition(.opacity)
                     .zIndex(100)
             }
@@ -95,7 +95,7 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
             app.handleMemoryWarning()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .peakDebugPairingFinished)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .coreDebugPairingFinished)) { _ in
             app.syncBackgroundPiP()
         }
         .alert("提示", isPresented: Binding(

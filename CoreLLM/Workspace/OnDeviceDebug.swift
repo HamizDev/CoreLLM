@@ -3,7 +3,7 @@ import Foundation
 /// 搬进应用内的 Xcode / devicectl 风格本机调试命令。
 /// 通过内嵌 a-Shell Python 运行 BariStore 的设备会话（pair-verify + TLS-PSK CDTunnel + RSD）。
 extension DeveloperTools {
-    static var peakDebugHelp: String {
+    static var coreDebugHelp: String {
         L10n.pick(
             zh: """
             coredebug · CoreLLM 本机调试命令（Xcode devicectl 风格，基于 BariStore 设备会话）
@@ -79,7 +79,7 @@ extension DeveloperTools {
             """)
     }
 
-    static var peakXcrunHelp: String {
+    static var coreXcrunHelp: String {
         L10n.pick(
             zh: """
             xcrun version 70 (CoreLLM on-device compat subset)
@@ -127,7 +127,7 @@ extension DeveloperTools {
         "idevicebackup2", "plistutil", "frida", "frida-ps", "frida-trace", "frida-ls-devices", "frida-kill",
         "objection", "cycript", "r2", "radare2", "rabin2", "rahash2", "radiff2", "rafind2", "rasm2",
         "class-dump", "ldid", "otool", "nm", "strings", "lipo", "size", "codesign", "zsign", "jtool2", "debugserver",
-        "lldb", "coredebug", "coredbg", "peakdebug", "peakdbg", "iosdebug", "xcrun", "xcodebuild", "xcode-select", "swift", "swiftc", "actool",
+        "lldb", "coredebug", "coredbg", "iosdebug", "xcrun", "xcodebuild", "xcode-select", "swift", "swiftc", "actool",
         "ld64.lld", "man", "apropos", "whatis",
         "mandoc", "mandocdb", "ifconfig", "ping", "ping6", "telnet", "rlogin", "rsh", "rcp", "sha256",
         "df", "date", "uname", "whoami", "id", "chmod", "chown", "chgrp", "chflags", "touch", "mkdir",
@@ -202,15 +202,15 @@ extension DeveloperTools {
     }
 
     static func deviceDebugCLI(args: [String], cwd: String, timeout: TimeInterval) async -> String {
-        guard let sub = args.first?.lowercased() else { return peakDebugHelp }
+        guard let sub = args.first?.lowercased() else { return coreDebugHelp }
         let rest = Array(args.dropFirst())
         switch sub {
         case "help", "--help", "-h":
-            return peakDebugHelp
+            return coreDebugHelp
         case "pair":
             let home = ModelStore.documentsDirectory.path + "/.baristore"
-            let status = home + "/peak-pair-status.json"
-            let cancel = home + "/peak-pair-cancel"
+            let status = home + "/core-pair-status.json"
+            let cancel = home + "/core-pair-cancel"
             return await runBari(["pair", "--name", "CoreLLM", "--status", status, "--cancel", cancel, "--wait", "180"], timeout: 240)
         case "status":
             return await runBari(["status"], timeout: 30)
@@ -257,13 +257,13 @@ extension DeveloperTools {
         case "clash", "vpnconfig":
             return L10n.pick(zh: "回环 VPN（推荐 LocalDevVPN）：打开 LocalDevVPN 并连接即可，然后在终端运行 `coredebug vpn` 或 `coredebug status` 检测 10.7.0.1 反射。\n备选支持 loopback-address 的代理配置：https://barismd.github.io/BariStore/loopback.yaml。", en: "Loopback VPN (LocalDevVPN recommended): open and connect LocalDevVPN, then run `coredebug vpn` or `coredebug status` to check 10.7.0.1 reflection.\nAlternative loopback config: https://barismd.github.io/BariStore/loopback.yaml.")
         default:
-            return L10n.pick(zh: "coredebug: 未知子命令 \(sub)\n\n", en: "coredebug: unknown subcommand \(sub)\n\n") + peakDebugHelp
+            return L10n.pick(zh: "coredebug: 未知子命令 \(sub)\n\n", en: "coredebug: unknown subcommand \(sub)\n\n") + coreDebugHelp
         }
     }
 
     static func xcrunCompat(args: [String], cwd: String, timeout: TimeInterval) async -> String {
         if args.isEmpty || args.contains("--help") || args.contains("-h") {
-            return peakXcrunHelp
+            return coreXcrunHelp
         }
         if args.contains("--version") {
             return "xcrun version 70 (CoreLLM on-device: iOS 27.0 SDK + clang/LLVM 22 + ld64.lld + codesign/ldid/zsign + devicectl)"
@@ -281,10 +281,10 @@ extension DeveloperTools {
             return await IOSBuildChain.xcrun(args: args, cwd: cwd, timeout: timeout)
         }
         guard let devicectlIndex = args.firstIndex(of: "devicectl") else {
-            return L10n.pick(zh: "xcrun: 当前仅支持 devicectl 子集与 --find/--version：\n", en: "xcrun: only the devicectl subset and --find/--version are supported:\n") + peakXcrunHelp
+            return L10n.pick(zh: "xcrun: 当前仅支持 devicectl 子集与 --find/--version：\n", en: "xcrun: only the devicectl subset and --find/--version are supported:\n") + coreXcrunHelp
         }
         let tokens = Array(args[(devicectlIndex + 1)...])
-        guard let sub = tokens.first else { return peakXcrunHelp }
+        guard let sub = tokens.first else { return coreXcrunHelp }
         if sub == "list" {
             let rest = Array(tokens.dropFirst())
             if rest.first == "devices" || rest.isEmpty {
@@ -293,7 +293,7 @@ extension DeveloperTools {
             return L10n.pick(zh: "xcrun devicectl list: 仅支持 `list devices`", en: "xcrun devicectl list: only `list devices` is supported")
         }
         guard sub == "device" else {
-            return L10n.pick(zh: "xcrun devicectl: 未知子命令 \(sub)\n", en: "xcrun devicectl: unknown subcommand \(sub)\n") + peakXcrunHelp
+            return L10n.pick(zh: "xcrun devicectl: 未知子命令 \(sub)\n", en: "xcrun devicectl: unknown subcommand \(sub)\n") + coreXcrunHelp
         }
 
         // 通用选项解析（--device / --timeout / --json-output / --log-output 等）
@@ -317,7 +317,7 @@ extension DeveloperTools {
             positionals.append(token)
             index += 1
         }
-        guard let verb = positionals.first?.lowercased() else { return peakXcrunHelp }
+        guard let verb = positionals.first?.lowercased() else { return coreXcrunHelp }
         let rest = Array(positionals.dropFirst())
         switch verb {
         case "info":
@@ -408,7 +408,7 @@ extension DeveloperTools {
         case "info", "list":
             return await deviceDebugCLI(args: ["devices"], cwd: cwd, timeout: timeout)
         default:
-            return L10n.pick(zh: "xcrun devicectl: 未知子命令 \(verb)\n", en: "xcrun devicectl: unknown subcommand \(verb)\n") + peakXcrunHelp
+            return L10n.pick(zh: "xcrun devicectl: 未知子命令 \(verb)\n", en: "xcrun devicectl: unknown subcommand \(verb)\n") + coreXcrunHelp
         }
     }
 

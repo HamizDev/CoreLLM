@@ -440,7 +440,7 @@ enum IOSSigner {
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: input)) else {
             return L10n.pick(zh: "zsign: 无法读取 \(input)", en: "zsign: unable to read \(input)")
         }
-        let tempBase = NSTemporaryDirectory() + "peak-zsign-" + UUID().uuidString
+        let tempBase = NSTemporaryDirectory() + "core-zsign-" + UUID().uuidString
         let extractDir = tempBase + "/extract"
         do {
             try fm.createDirectory(atPath: extractDir, withIntermediateDirectories: true)

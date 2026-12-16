@@ -6,12 +6,12 @@ NS_ASSUME_NONNULL_BEGIN
 
 // iPhoneOS SDK 不导出 libproc.h，但 libSystem 仍导出下列函数。
 // 结构体布局与 macOS SDK 的 sys/proc_info.h 保持一致。
-#define PEAK_MAXCOMLEN 16
-#define PEAK_PROC_PIDTBSDINFO 3
-#define PEAK_PROC_PIDTASKINFO 4
-#define PEAK_PROC_PIDPATHINFO_MAXSIZE 4096
+#define CORE_MAXCOMLEN 16
+#define CORE_PROC_PIDTBSDINFO 3
+#define CORE_PROC_PIDTASKINFO 4
+#define CORE_PROC_PIDPATHINFO_MAXSIZE 4096
 
-struct peak_proc_bsdinfo {
+struct core_proc_bsdinfo {
     uint32_t pbi_flags;
     uint32_t pbi_status;
     uint32_t pbi_xstatus;
@@ -24,8 +24,8 @@ struct peak_proc_bsdinfo {
     uid_t pbi_svuid;
     gid_t pbi_svgid;
     uint32_t rfu_1;
-    char pbi_comm[PEAK_MAXCOMLEN];
-    char pbi_name[2 * PEAK_MAXCOMLEN];
+    char pbi_comm[CORE_MAXCOMLEN];
+    char pbi_name[2 * CORE_MAXCOMLEN];
     uint32_t pbi_nfiles;
     uint32_t pbi_pgid;
     uint32_t pbi_pjobc;
@@ -36,7 +36,7 @@ struct peak_proc_bsdinfo {
     uint64_t pbi_start_tvusec;
 };
 
-struct peak_proc_taskinfo {
+struct core_proc_taskinfo {
     uint64_t pti_virtual_size;
     uint64_t pti_resident_size;
     uint64_t pti_total_user;

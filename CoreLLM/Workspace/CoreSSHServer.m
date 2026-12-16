@@ -1,5 +1,5 @@
 //
-//  PeakSSHServer.m
+//  CoreSSHServer.m
 //  CoreLLM Developer
 //
 //  In-process SSH/SFTP server built on libssh (ported from the FilzaSlop
@@ -9,7 +9,7 @@
 //  from the app's Documents directory.
 //
 
-#import "PeakSSHServer.h"
+#import "CoreSSHServer.h"
 #import <Foundation/Foundation.h>
 #import <pthread.h>
 #include <stdatomic.h>
@@ -17,7 +17,7 @@
 #include <string.h>
 
 /// 终端 help/状态是否使用英文：跟随应用语言（L10n.install() 会写入 CORELLM_UI_LANG）。
-static BOOL PeakSSHIsEnglishUI(void)
+static BOOL CoreSSHIsEnglishUI(void)
 {
     const char *overrideLang = getenv("CORELLM_UI_LANG");
     if (overrideLang && *overrideLang) {
@@ -32,46 +32,46 @@ static BOOL PeakSSHIsEnglishUI(void)
     return english;
 }
 
-extern char *PeakToolchainRunLine(const char *line, const char *cwd, int *status);
+extern char *CoreToolchainRunLine(const char *line, const char *cwd, int *status);
 
 // 读写锁：SSH 与含 cd 的命令持有写锁（独占），普通 dash/sh 命令持有读锁，可并发执行。
-static pthread_rwlock_t gPeakIOSRuntimeLock = PTHREAD_RWLOCK_INITIALIZER;
+static pthread_rwlock_t gCoreIOSRuntimeLock = PTHREAD_RWLOCK_INITIALIZER;
 
-void PeakIOSRuntimeLock(void)
+void CoreIOSRuntimeLock(void)
 {
-    pthread_rwlock_wrlock(&gPeakIOSRuntimeLock);
+    pthread_rwlock_wrlock(&gCoreIOSRuntimeLock);
 }
 
-void PeakIOSRuntimeUnlock(void)
+void CoreIOSRuntimeUnlock(void)
 {
-    pthread_rwlock_unlock(&gPeakIOSRuntimeLock);
+    pthread_rwlock_unlock(&gCoreIOSRuntimeLock);
 }
 
-void PeakIOSRuntimeReaderLock(void)
+void CoreIOSRuntimeReaderLock(void)
 {
-    pthread_rwlock_rdlock(&gPeakIOSRuntimeLock);
+    pthread_rwlock_rdlock(&gCoreIOSRuntimeLock);
 }
 
-void PeakIOSRuntimeReaderUnlock(void)
+void CoreIOSRuntimeReaderUnlock(void)
 {
-    pthread_rwlock_unlock(&gPeakIOSRuntimeLock);
+    pthread_rwlock_unlock(&gCoreIOSRuntimeLock);
 }
 
-static _Atomic(int) gPeakToolchainNested = 0;
+static _Atomic(int) gCoreToolchainNested = 0;
 
-void PeakIOSRuntimeToolchainEnter(void)
+void CoreIOSRuntimeToolchainEnter(void)
 {
-    atomic_fetch_add(&gPeakToolchainNested, 1);
+    atomic_fetch_add(&gCoreToolchainNested, 1);
 }
 
-void PeakIOSRuntimeToolchainExit(void)
+void CoreIOSRuntimeToolchainExit(void)
 {
-    atomic_fetch_sub(&gPeakToolchainNested, 1);
+    atomic_fetch_sub(&gCoreToolchainNested, 1);
 }
 
-int PeakIOSRuntimeToolchainActive(void)
+int CoreIOSRuntimeToolchainActive(void)
 {
-    return atomic_load(&gPeakToolchainNested) > 0;
+    return atomic_load(&gCoreToolchainNested) > 0;
 }
 
 #ifdef CORELLM_DEVELOPER
@@ -101,11 +101,11 @@ extern sftp_session sftp_server_new(ssh_session session, ssh_channel chan);
 extern int sftp_server_init(sftp_session sftp);
 extern void sftp_server_free(sftp_session sftp);
 
-typedef FILE *(*PeakPopenFn)(const char *, const char *);
-typedef int (*PeakGetStatusFn)(void);
-typedef int (*PeakKillFn)(void);
+typedef FILE *(*CorePopenFn)(const char *, const char *);
+typedef int (*CoreGetStatusFn)(void);
+typedef int (*CoreKillFn)(void);
 
-// MAIN-linked commands in PeakShellCommands.m, resolved by ios_system via RTLD_DEFAULT.
+// MAIN-linked commands in CoreShellCommands.m, resolved by ios_system via RTLD_DEFAULT.
 extern int peak_truncate_main(int argc, char **argv);
 extern int peak_umask_main(int argc, char **argv);
 extern int peak_xattr_main(int argc, char **argv);
@@ -124,7 +124,7 @@ extern int peak_actool_main(int argc, char **argv);
 extern int peak_bash_main(int argc, char **argv);
 extern int peak_zsh_main(int argc, char **argv);
 extern int peak_jb_main(int argc, char **argv);
-static void *const PeakShellCommandsAnchor[] __attribute__((used)) = {
+static void *const CoreShellCommandsAnchor[] __attribute__((used)) = {
     (void *)peak_truncate_main,
     (void *)peak_umask_main,
     (void *)peak_xattr_main,
@@ -144,32 +144,32 @@ static void *const PeakShellCommandsAnchor[] __attribute__((used)) = {
     (void *)peak_zsh_main,
     (void *)peak_jb_main,
 };
-static volatile void *gPeakShellCommandsAnchor = NULL;
+static volatile void *gCoreShellCommandsAnchor = NULL;
 
-static ssh_bind gPeakBind;
-static ssh_key gPeakHostKey;
-static NSString *gPeakHostKeyPath;
-static pthread_t gPeakListenerThread;
-static BOOL gPeakSSHRunning;
-static NSInteger gPeakSSHPort = 2222;
-static NSString *gPeakSSHLastError;
-static NSObject *gPeakSSHLock;
-static PeakPopenFn gPeakPopen;
-static PeakGetStatusFn gPeakGetStatus;
-static PeakKillFn gPeakKill;
+static ssh_bind gCoreBind;
+static ssh_key gCoreHostKey;
+static NSString *gCoreHostKeyPath;
+static pthread_t gCoreListenerThread;
+static BOOL gCoreSSHRunning;
+static NSInteger gCoreSSHPort = 2222;
+static NSString *gCoreSSHLastError;
+static NSObject *gCoreSSHLock;
+static CorePopenFn gCorePopen;
+static CoreGetStatusFn gCoreGetStatus;
+static CoreKillFn gCoreKill;
 
-static NSObject *PeakSSHLockObject(void)
+static NSObject *CoreSSHLockObject(void)
 {
-    if (!gPeakSSHLock) gPeakSSHLock = [NSObject new];
-    return gPeakSSHLock;
+    if (!gCoreSSHLock) gCoreSSHLock = [NSObject new];
+    return gCoreSSHLock;
 }
 
-static void PeakSSHLog(NSString *message)
+static void CoreSSHLog(NSString *message)
 {
-    NSLog(@"[PeakSSH] %@", message);
+    NSLog(@"[CoreSSH] %@", message);
 }
 
-static NSString *PeakSSHDocumentsDirectory(void)
+static NSString *CoreSSHDocumentsDirectory(void)
 {
     NSString *documents = [NSSearchPathForDirectoriesInDomains(
         NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
@@ -181,35 +181,35 @@ static NSString *PeakSSHDocumentsDirectory(void)
     return resolved.length ? resolved : documents;
 }
 
-static NSString *PeakSSHHostKeyFilePath(void)
+static NSString *CoreSSHHostKeyFilePath(void)
 {
-    NSString *sshDir = [PeakSSHDocumentsDirectory() stringByAppendingPathComponent:@".ssh"];
+    NSString *sshDir = [CoreSSHDocumentsDirectory() stringByAppendingPathComponent:@".ssh"];
     [[NSFileManager defaultManager] createDirectoryAtPath:sshDir
                               withIntermediateDirectories:YES attributes:nil error:NULL];
     return [sshDir stringByAppendingPathComponent:@"corellm_ssh_host_rsa"];
 }
 
-static BOOL PeakSSHLibraryAvailable(void)
+static BOOL CoreSSHLibraryAvailable(void)
 {
     return dlsym(RTLD_DEFAULT, "ssh_bind_new") != NULL &&
            dlsym(RTLD_DEFAULT, "ssh_handle_key_exchange") != NULL;
 }
 
-static void PeakSSHLoadIOSRuntime(void)
+static void CoreSSHLoadIOSRuntime(void)
 {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        gPeakPopen = (PeakPopenFn)dlsym(RTLD_DEFAULT, "ios_popen");
-        gPeakGetStatus = (PeakGetStatusFn)dlsym(RTLD_DEFAULT, "ios_getCommandStatus");
-        gPeakKill = (PeakKillFn)dlsym(RTLD_DEFAULT, "ios_kill");
-        if (!gPeakPopen) {
+        gCorePopen = (CorePopenFn)dlsym(RTLD_DEFAULT, "ios_popen");
+        gCoreGetStatus = (CoreGetStatusFn)dlsym(RTLD_DEFAULT, "ios_getCommandStatus");
+        gCoreKill = (CoreKillFn)dlsym(RTLD_DEFAULT, "ios_kill");
+        if (!gCorePopen) {
             NSString *framework = [NSBundle.mainBundle.bundlePath
                 stringByAppendingPathComponent:@"Frameworks/ios_system.framework/ios_system"];
             void *handle = dlopen(framework.fileSystemRepresentation, RTLD_NOW | RTLD_GLOBAL);
             if (handle) {
-                gPeakPopen = (PeakPopenFn)dlsym(handle, "ios_popen");
-                gPeakGetStatus = (PeakGetStatusFn)dlsym(handle, "ios_getCommandStatus");
-                gPeakKill = (PeakKillFn)dlsym(handle, "ios_kill");
+                gCorePopen = (CorePopenFn)dlsym(handle, "ios_popen");
+                gCoreGetStatus = (CoreGetStatusFn)dlsym(handle, "ios_getCommandStatus");
+                gCoreKill = (CoreKillFn)dlsym(handle, "ios_kill");
                 uint8_t *join = (uint8_t *)dlsym(handle, "joinMainThread");
                 if (join) *join = 0;
             }
@@ -219,7 +219,7 @@ static void PeakSSHLoadIOSRuntime(void)
 
 #pragma mark - Channel helpers
 
-static BOOL PeakChannelWriteAll(ssh_channel channel, const void *data, size_t length)
+static BOOL CoreChannelWriteAll(ssh_channel channel, const void *data, size_t length)
 {
     const uint8_t *bytes = (const uint8_t *)data;
     while (length > 0) {
@@ -232,15 +232,15 @@ static BOOL PeakChannelWriteAll(ssh_channel channel, const void *data, size_t le
     return YES;
 }
 
-static BOOL PeakChannelWriteString(ssh_channel channel, NSString *string)
+static BOOL CoreChannelWriteString(ssh_channel channel, NSString *string)
 {
     NSData *data = [string dataUsingEncoding:NSUTF8StringEncoding];
     if (!data.length) return YES;
-    return PeakChannelWriteAll(channel, data.bytes, data.length);
+    return CoreChannelWriteAll(channel, data.bytes, data.length);
 }
 
 /// 终端模式输出：把单独的 \n 转为 \r\n，避免 SSH 客户端出现阶梯状换行。
-static BOOL PeakChannelWriteTerminal(ssh_channel channel, const uint8_t *bytes,
+static BOOL CoreChannelWriteTerminal(ssh_channel channel, const uint8_t *bytes,
                                      size_t length, uint8_t *lastByte)
 {
     uint8_t buffer[4096];
@@ -249,23 +249,23 @@ static BOOL PeakChannelWriteTerminal(ssh_channel channel, const uint8_t *bytes,
         uint8_t c = bytes[i];
         if (c == '\n' && *lastByte != '\r') {
             if (used + 2 > sizeof(buffer)) {
-                if (!PeakChannelWriteAll(channel, buffer, used)) return NO;
+                if (!CoreChannelWriteAll(channel, buffer, used)) return NO;
                 used = 0;
             }
             buffer[used++] = '\r';
         }
         if (used + 1 > sizeof(buffer)) {
-            if (!PeakChannelWriteAll(channel, buffer, used)) return NO;
+            if (!CoreChannelWriteAll(channel, buffer, used)) return NO;
             used = 0;
         }
         buffer[used++] = c;
         *lastByte = c;
     }
-    if (used > 0) return PeakChannelWriteAll(channel, buffer, used);
+    if (used > 0) return CoreChannelWriteAll(channel, buffer, used);
     return YES;
 }
 
-static BOOL PeakSSHAuthorizedPassword(const char *user, const char *password)
+static BOOL CoreSSHAuthorizedPassword(const char *user, const char *password)
 {
     if (!user || !password) return NO;
     NSString *configured = [NSUserDefaults.standardUserDefaults stringForKey:@"CoreLLMSSHPassword"];
@@ -276,18 +276,18 @@ static BOOL PeakSSHAuthorizedPassword(const char *user, const char *password)
 
 #pragma mark - Shell command execution
 
-@interface PeakSSHShellState : NSObject
+@interface CoreSSHShellState : NSObject
 @property (nonatomic, copy) NSString *cwd;
 @property (nonatomic, copy) NSString *previousDirectory;
 @property (nonatomic, copy) NSString *user;
 @end
 
-@implementation PeakSSHShellState
+@implementation CoreSSHShellState
 @end
 
-static NSString *PeakSSHDisplayPath(PeakSSHShellState *state)
+static NSString *CoreSSHDisplayPath(CoreSSHShellState *state)
 {
-    NSString *home = PeakSSHDocumentsDirectory();
+    NSString *home = CoreSSHDocumentsDirectory();
     NSString *cwd = state.cwd;
     if ([cwd isEqualToString:home]) return @"~";
     NSString *prefix = [home stringByAppendingString:@"/"];
@@ -295,15 +295,15 @@ static NSString *PeakSSHDisplayPath(PeakSSHShellState *state)
     return cwd;
 }
 
-static NSString *PeakSSHPrompt(PeakSSHShellState *state)
+static NSString *CoreSSHPrompt(CoreSSHShellState *state)
 {
     return [NSString stringWithFormat:@"\x1b[1;32m%@@corellm\x1b[0m:\x1b[1;34m%@\x1b[0m$ ",
-            state.user, PeakSSHDisplayPath(state)];
+            state.user, CoreSSHDisplayPath(state)];
 }
 
-static NSString *PeakSSHExpandCDPath(PeakSSHShellState *state, NSString *raw)
+static NSString *CoreSSHExpandCDPath(CoreSSHShellState *state, NSString *raw)
 {
-    NSString *home = PeakSSHDocumentsDirectory();
+    NSString *home = CoreSSHDocumentsDirectory();
     NSString *target = raw;
     if (!target.length || [target isEqualToString:@"~"]) target = home;
     else if ([target isEqualToString:@"-"]) target = state.previousDirectory ?: state.cwd;
@@ -312,9 +312,9 @@ static NSString *PeakSSHExpandCDPath(PeakSSHShellState *state, NSString *raw)
     return target.stringByStandardizingPath;
 }
 
-static BOOL PeakSSHChangeDirectory(PeakSSHShellState *state, NSString *raw)
+static BOOL CoreSSHChangeDirectory(CoreSSHShellState *state, NSString *raw)
 {
-    NSString *target = PeakSSHExpandCDPath(state, raw);
+    NSString *target = CoreSSHExpandCDPath(state, raw);
     BOOL isDirectory = NO;
     if (![[NSFileManager defaultManager] fileExistsAtPath:target isDirectory:&isDirectory] || !isDirectory) {
         return NO;
@@ -332,7 +332,7 @@ static BOOL PeakSSHChangeDirectory(PeakSSHShellState *state, NSString *raw)
 }
 
 /// 判断命令行是否包含 shell 复合语法（此类行交给 ios_system 自己的解析器处理）。
-static BOOL PeakSSHHasShellSyntax(NSString *line)
+static BOOL CoreSSHHasShellSyntax(NSString *line)
 {
     NSArray<NSString *> *operators = @[@"&&", @"||", @";", @"|", @">", @"<", @"`", @"$(", @"$", @"*", @"?", @"~"];
     for (NSString *op in operators) {
@@ -341,15 +341,15 @@ static BOOL PeakSSHHasShellSyntax(NSString *line)
     return NO;
 }
 
-static NSString *PeakShellQuote(NSString *value)
+static NSString *CoreShellQuote(NSString *value)
 {
     if (!value.length) return @"''";
     return [NSString stringWithFormat:@"'%@'",
         [value stringByReplacingOccurrencesOfString:@"'" withString:@"'\\''"]];
 }
 
-static void PeakSSHFinishChannel(ssh_channel channel, int exitStatus);
-static void PeakSSHRunLine(ssh_channel channel, PeakSSHShellState *state,
+static void CoreSSHFinishChannel(ssh_channel channel, int exitStatus);
+static void CoreSSHRunLine(ssh_channel channel, CoreSSHShellState *state,
                            NSString *line, BOOL terminalMode)
 {
     NSString *trimmed = [line stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
@@ -361,16 +361,16 @@ static void PeakSSHRunLine(ssh_channel channel, PeakSSHShellState *state,
     NSString *rest = spaceRange.location == NSNotFound
         ? @"" : [[trimmed substringFromIndex:spaceRange.location]
             stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-    BOOL compound = PeakSSHHasShellSyntax(trimmed);
+    BOOL compound = CoreSSHHasShellSyntax(trimmed);
 
     if (!compound && [command isEqualToString:@"cd"]) {
-        if (!PeakSSHChangeDirectory(state, rest)) {
-            PeakChannelWriteString(channel, [NSString stringWithFormat:@"cd: %@: No such file or directory\r\n", rest.length ? rest : @""]);
+        if (!CoreSSHChangeDirectory(state, rest)) {
+            CoreChannelWriteString(channel, [NSString stringWithFormat:@"cd: %@: No such file or directory\r\n", rest.length ? rest : @""]);
         }
         return;
     }
     if (!compound && [command isEqualToString:@"pwd"]) {
-        PeakChannelWriteString(channel, [state.cwd stringByAppendingString:@"\r\n"]);
+        CoreChannelWriteString(channel, [state.cwd stringByAppendingString:@"\r\n"]);
         return;
     }
     if (!compound && ([command isEqualToString:@"export"] || [command isEqualToString:@"unset"])) {
@@ -378,7 +378,7 @@ static void PeakSSHRunLine(ssh_channel channel, PeakSSHShellState *state,
             if (!rest.length) {
                 extern char **environ;
                 for (char **entry = environ; entry && *entry; entry++) {
-                    PeakChannelWriteString(channel, [NSString stringWithFormat:@"%s\r\n", *entry]);
+                    CoreChannelWriteString(channel, [NSString stringWithFormat:@"%s\r\n", *entry]);
                 }
                 return;
             }
@@ -399,7 +399,7 @@ static void PeakSSHRunLine(ssh_channel channel, PeakSSHShellState *state,
     }
     if (!compound && ([command isEqualToString:@"help"] || [command isEqualToString:@"?"])) {
         NSString *help;
-        if (PeakSSHIsEnglishUI()) {
+        if (CoreSSHIsEnglishUI()) {
             help = [NSString stringWithFormat:
                 @"CoreLLM Developer SSH (a-Shell 2.4.0)\r\n"
                 @"  shell     sh/dash · python3 · perl · vim · clang · wasmkit · ffmpeg · curl\r\n"
@@ -409,8 +409,8 @@ static void PeakSSHRunLine(ssh_channel channel, PeakSSHShellState *state,
                 @"  server    ssh -p %ld mobile@<device-ip>  (password alpine, users mobile/root/corellm)\r\n"
                 @"  sftp      sftp -P %ld mobile@<device-ip>\r\n"
                 @"  note      Use interactive full-screen programs (vim editing, top, etc.) in the App; SSH is a line shell + SFTP.\r\n",
-                (long)(gPeakSSHRunning ? gPeakSSHPort : PeakSSHServerPort()),
-                (long)(gPeakSSHRunning ? gPeakSSHPort : PeakSSHServerPort())];
+                (long)(gCoreSSHRunning ? gCoreSSHPort : CoreSSHServerPort()),
+                (long)(gCoreSSHRunning ? gCoreSSHPort : CoreSSHServerPort())];
         } else {
             help = [NSString stringWithFormat:
                 @"CoreLLM Developer SSH (a-Shell 2.4.0)\r\n"
@@ -421,18 +421,18 @@ static void PeakSSHRunLine(ssh_channel channel, PeakSSHShellState *state,
                 @"  server    ssh -p %ld mobile@<device-ip>  (密码 alpine，用户 mobile/root/corellm)\r\n"
                 @"  sftp      sftp -P %ld mobile@<device-ip>\r\n"
                 @"  注意：交互式全屏程序（vim 编辑、top 等）请在 App 内使用；SSH 为行式 shell + SFTP。\r\n",
-                (long)(gPeakSSHRunning ? gPeakSSHPort : PeakSSHServerPort()),
-                (long)(gPeakSSHRunning ? gPeakSSHPort : PeakSSHServerPort())];
+                (long)(gCoreSSHRunning ? gCoreSSHPort : CoreSSHServerPort()),
+                (long)(gCoreSSHRunning ? gCoreSSHPort : CoreSSHServerPort())];
         }
-        PeakChannelWriteString(channel, help);
+        CoreChannelWriteString(channel, help);
         return;
     }
     if (!compound && [command isEqualToString:@"sshd"]) {
-        PeakChannelWriteString(channel, [PeakSSHServerStatusText() stringByAppendingString:@"\r\n"]);
+        CoreChannelWriteString(channel, [CoreSSHServerStatusText() stringByAppendingString:@"\r\n"]);
         return;
     }
     if ([trimmed isEqualToString:@"clear"]) {
-        PeakChannelWriteString(channel, @"\x1b[2J\x1b[H");
+        CoreChannelWriteString(channel, @"\x1b[2J\x1b[H");
         return;
     }
 
@@ -445,31 +445,31 @@ static void PeakSSHRunLine(ssh_channel channel, PeakSSHShellState *state,
         toolchainCommands = [NSSet setWithArray:@[@"xcodebuild", @"xcrun", @"xcode-select", @"codesign", @"ldid", @"zsign",
                                                    @"swift", @"swiftc", @"actool", @"bash", @"zsh"]];
     });
-    if (firstWord && !PeakSSHHasShellSyntax(trimmed) && [toolchainCommands containsObject:firstWord.lowercaseString]) {
+    if (firstWord && !CoreSSHHasShellSyntax(trimmed) && [toolchainCommands containsObject:firstWord.lowercaseString]) {
         int toolStatus = 0;
-        char *out = PeakToolchainRunLine(trimmed.UTF8String, state.cwd.UTF8String, &toolStatus);
+        char *out = CoreToolchainRunLine(trimmed.UTF8String, state.cwd.UTF8String, &toolStatus);
         if (out) {
             NSString *text = [NSString stringWithUTF8String:out] ?: @"";
             free(out);
             NSString *wire = [text stringByReplacingOccurrencesOfString:@"\n" withString:@"\r\n"];
-            PeakChannelWriteString(channel, wire);
-            if (wire.length && ![wire hasSuffix:@"\r\n"]) PeakChannelWriteString(channel, @"\r\n");
+            CoreChannelWriteString(channel, wire);
+            if (wire.length && ![wire hasSuffix:@"\r\n"]) CoreChannelWriteString(channel, @"\r\n");
         }
-        PeakSSHFinishChannel(channel, toolStatus);
+        CoreSSHFinishChannel(channel, toolStatus);
         return;
     }
 
-    PeakSSHLoadIOSRuntime();
-    if (!gPeakPopen) {
-        PeakChannelWriteString(channel, @"ios_system runtime not loaded\r\n");
+    CoreSSHLoadIOSRuntime();
+    if (!gCorePopen) {
+        CoreChannelWriteString(channel, @"ios_system runtime not loaded\r\n");
         return;
     }
 
     // 复合语法（; && | 重定向 变量/通配符展开）交给 a-Shell 自带的 POSIX dash 执行；
     // 单条命令直接交给 ios_system，以避免 dash 额外开销。
     NSString *shellLine;
-    if (PeakSSHHasShellSyntax(trimmed)) {
-        shellLine = [NSString stringWithFormat:@"dash -c %@ 2>&1", PeakShellQuote(trimmed)];
+    if (CoreSSHHasShellSyntax(trimmed)) {
+        shellLine = [NSString stringWithFormat:@"dash -c %@ 2>&1", CoreShellQuote(trimmed)];
     } else {
         shellLine = trimmed;
         if ([shellLine rangeOfString:@">"].location == NSNotFound) {
@@ -486,7 +486,7 @@ static void PeakSSHRunLine(ssh_channel channel, PeakSSHShellState *state,
                   @"pdflatex", @"latex", @"xelatex", @"lualatex", @"luatex", @"tex"] containsObject:firstLower]) {
         sshTimeout = 240.0;
     }
-    PeakIOSRuntimeLock();
+    CoreIOSRuntimeLock();
     const char *cwd = state.cwd.fileSystemRepresentation;
     if (cwd) chdir(cwd);
     setenv("PWD", state.cwd.UTF8String, 1);
@@ -494,11 +494,11 @@ static void PeakSSHRunLine(ssh_channel channel, PeakSSHShellState *state,
     setenv("LOGNAME", state.user.UTF8String, 1);
     setenv("SHELL", [[NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"bin/sh"] UTF8String], 1);
 
-    FILE *file = gPeakPopen(shellLine.UTF8String, "r");
+    FILE *file = gCorePopen(shellLine.UTF8String, "r");
     if (!file) {
-        int status = gPeakGetStatus ? gPeakGetStatus() : 0;
+        int status = gCoreGetStatus ? gCoreGetStatus() : 0;
         NSString *message;
-        if (PeakSSHIsEnglishUI()) {
+        if (CoreSSHIsEnglishUI()) {
             message = status != 0
                 ? [NSString stringWithFormat:@"command returned status %d: %@\r\n", status, trimmed]
                 : [NSString stringWithFormat:@"unable to start command: %@\r\n", trimmed];
@@ -507,8 +507,8 @@ static void PeakSSHRunLine(ssh_channel channel, PeakSSHShellState *state,
                 ? [NSString stringWithFormat:@"命令返回状态 %d: %@\r\n", status, trimmed]
                 : [NSString stringWithFormat:@"无法启动命令: %@\r\n", trimmed];
         }
-        PeakChannelWriteString(channel, message);
-        PeakIOSRuntimeUnlock();
+        CoreChannelWriteString(channel, message);
+        CoreIOSRuntimeUnlock();
         return;
     }
 
@@ -530,9 +530,9 @@ static void PeakSSHRunLine(ssh_channel channel, PeakSSHShellState *state,
             if (count > 0) {
                 BOOL written;
                 if (terminalMode) {
-                    written = PeakChannelWriteTerminal(channel, (const uint8_t *)buffer, (size_t)count, &lastByte);
+                    written = CoreChannelWriteTerminal(channel, (const uint8_t *)buffer, (size_t)count, &lastByte);
                 } else {
-                    written = PeakChannelWriteAll(channel, buffer, (size_t)count);
+                    written = CoreChannelWriteAll(channel, buffer, (size_t)count);
                 }
                 if (!written) {
                     writeFailed = YES;
@@ -554,7 +554,7 @@ static void PeakSSHRunLine(ssh_channel channel, PeakSSHShellState *state,
             timedOut = YES;
             if (!killed) {
                 killed = YES;
-                if (gPeakKill) gPeakKill();
+                if (gCoreKill) gCoreKill();
             }
             break;
         }
@@ -572,7 +572,7 @@ static void PeakSSHRunLine(ssh_channel channel, PeakSSHShellState *state,
     if (!eof && (killed || writeFailed)) {
         if (!killed) {
             killed = YES;
-            if (gPeakKill) gPeakKill();
+            if (gCoreKill) gCoreKill();
         }
         NSTimeInterval graceEnd = [NSDate timeIntervalSinceReferenceDate] + 1.0;
         while ([NSDate timeIntervalSinceReferenceDate] < graceEnd) {
@@ -580,9 +580,9 @@ static void PeakSSHRunLine(ssh_channel channel, PeakSSHShellState *state,
             if (count > 0) {
                 if (!writeFailed) {
                     if (terminalMode) {
-                        PeakChannelWriteTerminal(channel, (const uint8_t *)buffer, (size_t)count, &lastByte);
+                        CoreChannelWriteTerminal(channel, (const uint8_t *)buffer, (size_t)count, &lastByte);
                     } else {
-                        PeakChannelWriteAll(channel, buffer, (size_t)count);
+                        CoreChannelWriteAll(channel, buffer, (size_t)count);
                     }
                 }
             } else if (count == 0) {
@@ -600,14 +600,14 @@ static void PeakSSHRunLine(ssh_channel channel, PeakSSHShellState *state,
     }
     if (eof) fclose(file);
     if (timedOut) {
-        NSString *notice = PeakSSHIsEnglishUI()
+        NSString *notice = CoreSSHIsEnglishUI()
             ? [NSString stringWithFormat:
                 @"\r\n⏱ Command timed out (%.0f s), terminated: %@\r\n",
                 sshTimeout, trimmed]
             : [NSString stringWithFormat:
                 @"\r\n⏱ 命令执行超时（%.0f 秒），已终止：%@\r\n",
                 sshTimeout, trimmed];
-        PeakChannelWriteString(channel, notice);
+        CoreChannelWriteString(channel, notice);
     }
 
     char resolved[PATH_MAX] = {0};
@@ -618,10 +618,10 @@ static void PeakSSHRunLine(ssh_channel channel, PeakSSHShellState *state,
             state.cwd = newCwd;
         }
     }
-    PeakIOSRuntimeUnlock();
+    CoreIOSRuntimeUnlock();
 }
 
-static void PeakSSHFinishChannel(ssh_channel channel, int exitStatus)
+static void CoreSSHFinishChannel(ssh_channel channel, int exitStatus)
 {
     if (!channel) return;
     ssh_channel_request_send_exit_status(channel, exitStatus);
@@ -635,14 +635,14 @@ typedef struct {
     int fd;
     DIR *dir;
     char *path;
-} PeakSFTPHandle;
+} CoreSFTPHandle;
 
-static NSString *PeakSFTPRoot(void)
+static NSString *CoreSFTPRoot(void)
 {
-    return PeakSSHDocumentsDirectory();
+    return CoreSSHDocumentsDirectory();
 }
 
-static NSString *PeakSFTPPath(const char *raw)
+static NSString *CoreSFTPPath(const char *raw)
 {
     NSString *path = raw ? [NSString stringWithUTF8String:raw] : @"/";
     if (!path.length) path = @"/";
@@ -656,12 +656,12 @@ static NSString *PeakSFTPPath(const char *raw)
         }
         [parts addObject:component];
     }
-    NSString *root = PeakSFTPRoot();
+    NSString *root = CoreSFTPRoot();
     return parts.count ? [root stringByAppendingPathComponent:
         [parts componentsJoinedByString:@"/"]] : root;
 }
 
-static sftp_attributes PeakSFTPAttributes(NSString *path, const struct stat *st)
+static sftp_attributes CoreSFTPAttributes(NSString *path, const struct stat *st)
 {
     sftp_attributes attributes = calloc(1, sizeof(struct sftp_attributes_struct));
     if (!attributes) return NULL;
@@ -685,7 +685,7 @@ static sftp_attributes PeakSFTPAttributes(NSString *path, const struct stat *st)
     return attributes;
 }
 
-static void PeakSFTPReplyStat(sftp_client_message message, NSString *path, BOOL link)
+static void CoreSFTPReplyStat(sftp_client_message message, NSString *path, BOOL link)
 {
     struct stat st;
     int result = link ? lstat(path.fileSystemRepresentation, &st)
@@ -695,7 +695,7 @@ static void PeakSFTPReplyStat(sftp_client_message message, NSString *path, BOOL 
             errno == EACCES ? SSH_FX_PERMISSION_DENIED : SSH_FX_FAILURE, NULL);
         return;
     }
-    sftp_attributes attributes = PeakSFTPAttributes(path, &st);
+    sftp_attributes attributes = CoreSFTPAttributes(path, &st);
     if (!attributes) {
         sftp_reply_status(message, SSH_FX_FAILURE, NULL);
         return;
@@ -704,13 +704,13 @@ static void PeakSFTPReplyStat(sftp_client_message message, NSString *path, BOOL 
     sftp_attributes_free(attributes);
 }
 
-static PeakSFTPHandle *PeakSFTPGetHandle(sftp_session sftp, ssh_string handle)
+static CoreSFTPHandle *CoreSFTPGetHandle(sftp_session sftp, ssh_string handle)
 {
     if (!handle) return NULL;
-    return (PeakSFTPHandle *)sftp_handle(sftp, handle);
+    return (CoreSFTPHandle *)sftp_handle(sftp, handle);
 }
 
-static int PeakSFTPOpenFlags(uint32_t flags)
+static int CoreSFTPOpenFlags(uint32_t flags)
 {
     int openFlags = 0;
     if ((flags & SSH_FXF_READ) && (flags & SSH_FXF_WRITE))
@@ -726,26 +726,26 @@ static int PeakSFTPOpenFlags(uint32_t flags)
     return openFlags;
 }
 
-static void PeakSFTPRunSession(ssh_session session, ssh_channel channel)
+static void CoreSFTPRunSession(ssh_session session, ssh_channel channel)
 {
     sftp_session sftp = sftp_server_new(session, channel);
     if (!sftp) {
-        PeakSSHLog(@"sftp_server_new failed");
+        CoreSSHLog(@"sftp_server_new failed");
         return;
     }
     if (sftp_server_init(sftp) != SSH_OK) {
-        PeakSSHLog(@"sftp_server_init failed");
+        CoreSSHLog(@"sftp_server_init failed");
         sftp_server_free(sftp);
         return;
     }
-    PeakSSHLog(@"sftp session started");
+    CoreSSHLog(@"sftp session started");
 
-    while (gPeakSSHRunning && ssh_channel_is_open(channel)) {
+    while (gCoreSSHRunning && ssh_channel_is_open(channel)) {
         sftp_client_message message = sftp_get_client_message(sftp);
         if (!message) break;
         uint8_t type = sftp_client_message_get_type(message);
         const char *rawPath = sftp_client_message_get_filename(message);
-        NSString *path = PeakSFTPPath(rawPath);
+        NSString *path = CoreSFTPPath(rawPath);
 
         switch (type) {
             case SSH_FXP_REALPATH: {
@@ -754,26 +754,26 @@ static void PeakSFTPRunSession(ssh_session session, ssh_channel channel)
                     sftp_reply_status(message, SSH_FX_NO_SUCH_FILE, NULL);
                     break;
                 }
-                sftp_attributes attributes = PeakSFTPAttributes(path, &st);
+                sftp_attributes attributes = CoreSFTPAttributes(path, &st);
                 NSString *requested = rawPath ? @(rawPath) : @"/";
                 sftp_reply_name(message, requested.UTF8String, attributes);
                 break;
             }
             case SSH_FXP_STAT:
-                PeakSFTPReplyStat(message, path, NO);
+                CoreSFTPReplyStat(message, path, NO);
                 break;
             case SSH_FXP_LSTAT:
-                PeakSFTPReplyStat(message, path, YES);
+                CoreSFTPReplyStat(message, path, YES);
                 break;
             case SSH_FXP_OPEN: {
                 int fd = open(path.fileSystemRepresentation,
-                    PeakSFTPOpenFlags(message->flags), 0644);
+                    CoreSFTPOpenFlags(message->flags), 0644);
                 if (fd < 0) {
                     sftp_reply_status(message, errno == ENOENT ? SSH_FX_NO_SUCH_FILE :
                         errno == EACCES ? SSH_FX_PERMISSION_DENIED : SSH_FX_FAILURE, NULL);
                     break;
                 }
-                PeakSFTPHandle *handle = calloc(1, sizeof(PeakSFTPHandle));
+                CoreSFTPHandle *handle = calloc(1, sizeof(CoreSFTPHandle));
                 handle->fd = fd;
                 handle->dir = NULL;
                 ssh_string value = sftp_handle_alloc(sftp, handle);
@@ -787,7 +787,7 @@ static void PeakSFTPRunSession(ssh_session session, ssh_channel channel)
                 break;
             }
             case SSH_FXP_READ: {
-                PeakSFTPHandle *handle = PeakSFTPGetHandle(sftp, message->handle);
+                CoreSFTPHandle *handle = CoreSFTPGetHandle(sftp, message->handle);
                 if (!handle || handle->fd < 0) {
                     sftp_reply_status(message, SSH_FX_INVALID_HANDLE, NULL);
                     break;
@@ -807,7 +807,7 @@ static void PeakSFTPRunSession(ssh_session session, ssh_channel channel)
                 break;
             }
             case SSH_FXP_WRITE: {
-                PeakSFTPHandle *handle = PeakSFTPGetHandle(sftp, message->handle);
+                CoreSFTPHandle *handle = CoreSFTPGetHandle(sftp, message->handle);
                 if (!handle || handle->fd < 0 || !message->data) {
                     sftp_reply_status(message, SSH_FX_INVALID_HANDLE, NULL);
                     break;
@@ -820,7 +820,7 @@ static void PeakSFTPRunSession(ssh_session session, ssh_channel channel)
                 break;
             }
             case SSH_FXP_CLOSE: {
-                PeakSFTPHandle *handle = PeakSFTPGetHandle(sftp, message->handle);
+                CoreSFTPHandle *handle = CoreSFTPGetHandle(sftp, message->handle);
                 if (!handle) {
                     sftp_reply_status(message, SSH_FX_INVALID_HANDLE, NULL);
                     break;
@@ -840,7 +840,7 @@ static void PeakSFTPRunSession(ssh_session session, ssh_channel channel)
                         errno == EACCES ? SSH_FX_PERMISSION_DENIED : SSH_FX_FAILURE, NULL);
                     break;
                 }
-                PeakSFTPHandle *handle = calloc(1, sizeof(PeakSFTPHandle));
+                CoreSFTPHandle *handle = calloc(1, sizeof(CoreSFTPHandle));
                 handle->fd = -1;
                 handle->dir = dir;
                 handle->path = strdup(path.UTF8String ?: "/");
@@ -856,7 +856,7 @@ static void PeakSFTPRunSession(ssh_session session, ssh_channel channel)
                 break;
             }
             case SSH_FXP_READDIR: {
-                PeakSFTPHandle *handle = PeakSFTPGetHandle(sftp, message->handle);
+                CoreSFTPHandle *handle = CoreSFTPGetHandle(sftp, message->handle);
                 if (!handle || !handle->dir) {
                     sftp_reply_status(message, SSH_FX_INVALID_HANDLE, NULL);
                     break;
@@ -872,7 +872,7 @@ static void PeakSFTPRunSession(ssh_session session, ssh_channel channel)
                     NSString *child = [dirPath stringByAppendingPathComponent:name];
                     struct stat st;
                     if (lstat(child.fileSystemRepresentation, &st) != 0) continue;
-                    sftp_attributes attributes = PeakSFTPAttributes(child, &st);
+                    sftp_attributes attributes = CoreSFTPAttributes(child, &st);
                     if (!attributes) continue;
                     sftp_reply_names_add(message, name.UTF8String,
                         name.UTF8String, attributes);
@@ -906,7 +906,7 @@ static void PeakSFTPRunSession(ssh_session session, ssh_channel channel)
             case SSH_FXP_RENAME: {
                 const char *rawNew = sftp_client_message_get_data(message);
                 if (!rawNew) rawNew = message->str_data;
-                NSString *newPath = PeakSFTPPath(rawNew);
+                NSString *newPath = CoreSFTPPath(rawNew);
                 int result = rename(path.fileSystemRepresentation, newPath.fileSystemRepresentation);
                 sftp_reply_status(message, result == 0 ? SSH_FX_OK :
                     errno == ENOENT ? SSH_FX_NO_SUCH_FILE :
@@ -928,7 +928,7 @@ static void PeakSFTPRunSession(ssh_session session, ssh_channel channel)
                 } else {
                     struct stat st;
                     lstat(path.fileSystemRepresentation, &st);
-                    sftp_attributes attributes = PeakSFTPAttributes(path, &st);
+                    sftp_attributes attributes = CoreSFTPAttributes(path, &st);
                     sftp_reply_name(message, target, attributes);
                 }
                 break;
@@ -936,8 +936,8 @@ static void PeakSFTPRunSession(ssh_session session, ssh_channel channel)
             case SSH_FXP_SETSTAT:
             case SSH_FXP_FSETSTAT: {
                 sftp_attributes attr = message->attr;
-                PeakSFTPHandle *handle = type == SSH_FXP_FSETSTAT
-                    ? PeakSFTPGetHandle(sftp, message->handle) : NULL;
+                CoreSFTPHandle *handle = type == SSH_FXP_FSETSTAT
+                    ? CoreSFTPGetHandle(sftp, message->handle) : NULL;
                 int fd = handle ? handle->fd : -1;
                 if (fd < 0) fd = open(path.fileSystemRepresentation, O_RDONLY);
                 if (attr && (attr->flags & SSH_FILEXFER_ATTR_SIZE) && fd >= 0)
@@ -951,7 +951,7 @@ static void PeakSFTPRunSession(ssh_session session, ssh_channel channel)
                 break;
             }
             case SSH_FXP_FSTAT: {
-                PeakSFTPHandle *handle = PeakSFTPGetHandle(sftp, message->handle);
+                CoreSFTPHandle *handle = CoreSFTPGetHandle(sftp, message->handle);
                 if (!handle || handle->fd < 0) {
                     sftp_reply_status(message, SSH_FX_INVALID_HANDLE, NULL);
                     break;
@@ -961,7 +961,7 @@ static void PeakSFTPRunSession(ssh_session session, ssh_channel channel)
                     sftp_reply_status(message, SSH_FX_FAILURE, NULL);
                     break;
                 }
-                sftp_attributes attributes = PeakSFTPAttributes(path, &st);
+                sftp_attributes attributes = CoreSFTPAttributes(path, &st);
                 sftp_reply_attr(message, attributes);
                 sftp_attributes_free(attributes);
                 break;
@@ -974,41 +974,41 @@ static void PeakSFTPRunSession(ssh_session session, ssh_channel channel)
     }
 
     sftp_server_free(sftp);
-    PeakSSHLog(@"sftp session ended");
+    CoreSSHLog(@"sftp session ended");
 }
 
 #pragma mark - SSH client thread
 
-typedef NS_ENUM(NSInteger, PeakSSHSessionMode) {
-    PeakSSHSessionModeNone = 0,
-    PeakSSHSessionModeShell,
-    PeakSSHSessionModeExec,
-    PeakSSHSessionModeSFTP,
+typedef NS_ENUM(NSInteger, CoreSSHSessionMode) {
+    CoreSSHSessionModeNone = 0,
+    CoreSSHSessionModeShell,
+    CoreSSHSessionModeExec,
+    CoreSSHSessionModeSFTP,
 };
 
-static void PeakSSHShellLoop(ssh_session session, ssh_channel channel, const char *user)
+static void CoreSSHShellLoop(ssh_session session, ssh_channel channel, const char *user)
 {
-    PeakSSHShellState *state = [PeakSSHShellState new];
-    state.cwd = PeakSSHDocumentsDirectory();
+    CoreSSHShellState *state = [CoreSSHShellState new];
+    state.cwd = CoreSSHDocumentsDirectory();
     state.previousDirectory = state.cwd;
     state.user = user ? [NSString stringWithUTF8String:user] : @"mobile";
 
     NSString *banner = [NSString stringWithFormat:
         @"CoreLLM Developer SSH · a-Shell 2.4.0\r\n"
         @"user %@ · cwd %@ · type 'help' for commands\r\n",
-        state.user, PeakSSHDisplayPath(state)];
-    PeakChannelWriteString(channel, banner);
-    PeakChannelWriteString(channel, PeakSSHPrompt(state));
+        state.user, CoreSSHDisplayPath(state)];
+    CoreChannelWriteString(channel, banner);
+    CoreChannelWriteString(channel, CoreSSHPrompt(state));
 
     NSMutableData *lineData = [NSMutableData data];
     char buffer[2048];
-    while (gPeakSSHRunning && ssh_channel_is_open(channel)) {
+    while (gCoreSSHRunning && ssh_channel_is_open(channel)) {
         int count = ssh_channel_read(channel, buffer, sizeof(buffer), 0);
         if (count <= 0) break;
         for (int i = 0; i < count; i++) {
             uint8_t c = (uint8_t)buffer[i];
             if (c == '\r' || c == '\n') {
-                PeakChannelWriteString(channel, @"\r\n");
+                CoreChannelWriteString(channel, @"\r\n");
                 NSString *line = lineData.length
                     ? [[NSString alloc] initWithData:lineData encoding:NSUTF8StringEncoding] : @"";
                 if (!line) line = [[NSString alloc] initWithData:lineData encoding:NSISOLatin1StringEncoding];
@@ -1016,14 +1016,14 @@ static void PeakSSHShellLoop(ssh_session session, ssh_channel channel, const cha
                 NSString *trimmed = [line stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
                 if ([trimmed isEqualToString:@"exit"] || [trimmed isEqualToString:@"logout"] ||
                     [trimmed isEqualToString:@"quit"]) {
-                    PeakSSHFinishChannel(channel, 0);
+                    CoreSSHFinishChannel(channel, 0);
                     return;
                 }
                 if (trimmed.length) {
-                    PeakSSHRunLine(channel, state, trimmed, YES);
+                    CoreSSHRunLine(channel, state, trimmed, YES);
                 }
-                if (!gPeakSSHRunning || !ssh_channel_is_open(channel)) return;
-                PeakChannelWriteString(channel, PeakSSHPrompt(state));
+                if (!gCoreSSHRunning || !ssh_channel_is_open(channel)) return;
+                CoreChannelWriteString(channel, CoreSSHPrompt(state));
             } else if (c == 0x7f || c == 0x08) {
                 if (lineData.length > 0) {
                     NSUInteger index = lineData.length - 1;
@@ -1033,32 +1033,32 @@ static void PeakSSHShellLoop(ssh_session session, ssh_channel channel, const cha
                     [lineData setLength:index];
                     NSString *erase = [@"" stringByPaddingToLength:removed * 3
                         withString:@"\b \b" startingAtIndex:0];
-                    PeakChannelWriteString(channel, erase);
+                    CoreChannelWriteString(channel, erase);
                 }
             } else if (c == 0x03) {
                 [lineData setLength:0];
-                PeakChannelWriteString(channel, @"^C\r\n");
-                PeakChannelWriteString(channel, PeakSSHPrompt(state));
+                CoreChannelWriteString(channel, @"^C\r\n");
+                CoreChannelWriteString(channel, CoreSSHPrompt(state));
             } else if (c == 0x04) {
                 if (lineData.length == 0) {
-                    PeakSSHFinishChannel(channel, 0);
+                    CoreSSHFinishChannel(channel, 0);
                     return;
                 }
             } else if (c == 0x0c) {
-                PeakChannelWriteString(channel, @"\x1b[2J\x1b[H");
-                PeakChannelWriteString(channel, PeakSSHPrompt(state));
-                if (lineData.length) PeakChannelWriteAll(channel, lineData.bytes, lineData.length);
+                CoreChannelWriteString(channel, @"\x1b[2J\x1b[H");
+                CoreChannelWriteString(channel, CoreSSHPrompt(state));
+                if (lineData.length) CoreChannelWriteAll(channel, lineData.bytes, lineData.length);
             } else if (c == 0x15) {
                 NSUInteger removed = lineData.length;
                 if (removed) {
                     [lineData setLength:0];
                     NSString *erase = [@"" stringByPaddingToLength:removed * 3
                         withString:@"\b \b" startingAtIndex:0];
-                    PeakChannelWriteString(channel, erase);
+                    CoreChannelWriteString(channel, erase);
                 }
             } else if (c >= 0x20) {
                 [lineData appendBytes:&c length:1];
-                PeakChannelWriteAll(channel, &c, 1);
+                CoreChannelWriteAll(channel, &c, 1);
             }
         }
     }
@@ -1066,13 +1066,13 @@ static void PeakSSHShellLoop(ssh_session session, ssh_channel channel, const cha
     ssh_channel_close(channel);
 }
 
-static void *PeakSSHClientThread(void *argument)
+static void *CoreSSHClientThread(void *argument)
 {
     ssh_session session = (ssh_session)argument;
     @autoreleasepool {
         if (!session) return NULL;
         if (ssh_handle_key_exchange(session) != SSH_OK) {
-            PeakSSHLog([NSString stringWithFormat:@"key exchange failed: %s", ssh_get_error(session)]);
+            CoreSSHLog([NSString stringWithFormat:@"key exchange failed: %s", ssh_get_error(session)]);
             ssh_disconnect(session);
             ssh_free(session);
             return NULL;
@@ -1081,10 +1081,10 @@ static void *PeakSSHClientThread(void *argument)
         ssh_channel channel = NULL;
         char authenticatedUser[64] = {0};
         BOOL authenticated = NO;
-        PeakSSHSessionMode mode = PeakSSHSessionModeNone;
+        CoreSSHSessionMode mode = CoreSSHSessionModeNone;
         NSString *execCommand = nil;
 
-        while (gPeakSSHRunning) {
+        while (gCoreSSHRunning) {
             ssh_message message = ssh_message_get(session);
             if (!message) break;
             int type = ssh_message_type(message);
@@ -1094,11 +1094,11 @@ static void *PeakSSHClientThread(void *argument)
                 if (subtype == SSH_AUTH_METHOD_PASSWORD) {
                     const char *user = ssh_message_auth_user(message);
                     const char *password = ssh_message_auth_password(message);
-                    if (PeakSSHAuthorizedPassword(user, password)) {
+                    if (CoreSSHAuthorizedPassword(user, password)) {
                         ssh_message_auth_reply_success(message, 0);
                         authenticated = YES;
                         strncpy(authenticatedUser, user, sizeof(authenticatedUser) - 1);
-                        PeakSSHLog([NSString stringWithFormat:@"login user=%s", user]);
+                        CoreSSHLog([NSString stringWithFormat:@"login user=%s", user]);
                         ssh_message_free(message);
                         continue;
                     }
@@ -1121,21 +1121,21 @@ static void *PeakSSHClientThread(void *argument)
                     ssh_message_channel_request_reply_success(message);
                 } else if (subtype == SSH_CHANNEL_REQUEST_SHELL) {
                     ssh_message_channel_request_reply_success(message);
-                    mode = PeakSSHSessionModeShell;
+                    mode = CoreSSHSessionModeShell;
                     ssh_message_free(message);
                     break;
                 } else if (subtype == SSH_CHANNEL_REQUEST_EXEC) {
                     const char *command = ssh_message_channel_request_command(message);
                     execCommand = command ? [NSString stringWithUTF8String:command] : @"";
                     ssh_message_channel_request_reply_success(message);
-                    mode = PeakSSHSessionModeExec;
+                    mode = CoreSSHSessionModeExec;
                     ssh_message_free(message);
                     break;
                 } else if (subtype == SSH_CHANNEL_REQUEST_SUBSYSTEM) {
                     const char *subsystem = ssh_message_channel_request_subsystem(message);
                     if (subsystem && strcmp(subsystem, "sftp") == 0) {
                         ssh_message_channel_request_reply_success(message);
-                        mode = PeakSSHSessionModeSFTP;
+                        mode = CoreSSHSessionModeSFTP;
                         ssh_message_free(message);
                         break;
                     }
@@ -1159,21 +1159,21 @@ static void *PeakSSHClientThread(void *argument)
         setenv("LOGNAME", authenticatedUser, 1);
         setenv("HOME", NSHomeDirectory().UTF8String, 1);
 
-        if (mode == PeakSSHSessionModeSFTP) {
-            PeakSFTPRunSession(session, channel);
-            PeakSSHFinishChannel(channel, 0);
-        } else if (mode == PeakSSHSessionModeExec) {
-            PeakSSHLoadIOSRuntime();
-            PeakSSHShellState *state = [PeakSSHShellState new];
-            state.cwd = PeakSSHDocumentsDirectory();
+        if (mode == CoreSSHSessionModeSFTP) {
+            CoreSFTPRunSession(session, channel);
+            CoreSSHFinishChannel(channel, 0);
+        } else if (mode == CoreSSHSessionModeExec) {
+            CoreSSHLoadIOSRuntime();
+            CoreSSHShellState *state = [CoreSSHShellState new];
+            state.cwd = CoreSSHDocumentsDirectory();
             state.previousDirectory = state.cwd;
             state.user = [NSString stringWithUTF8String:authenticatedUser];
             if (execCommand.length) {
-                PeakSSHRunLine(channel, state, execCommand, NO);
+                CoreSSHRunLine(channel, state, execCommand, NO);
             }
-            PeakSSHFinishChannel(channel, 0);
-        } else if (mode == PeakSSHSessionModeShell) {
-            PeakSSHShellLoop(session, channel, authenticatedUser);
+            CoreSSHFinishChannel(channel, 0);
+        } else if (mode == CoreSSHSessionModeShell) {
+            CoreSSHShellLoop(session, channel, authenticatedUser);
         }
 
         ssh_channel_free(channel);
@@ -1185,20 +1185,20 @@ static void *PeakSSHClientThread(void *argument)
 
 #pragma mark - Listener / lifecycle
 
-static void *PeakSSHListener(void *argument)
+static void *CoreSSHListener(void *argument)
 {
     @autoreleasepool {
-        while (gPeakSSHRunning) {
+        while (gCoreSSHRunning) {
             ssh_session session = ssh_new();
             if (!session) break;
-            if (ssh_bind_accept(gPeakBind, session) != SSH_OK) {
+            if (ssh_bind_accept(gCoreBind, session) != SSH_OK) {
                 ssh_free(session);
-                if (!gPeakSSHRunning) break;
+                if (!gCoreSSHRunning) break;
                 usleep(20000);
                 continue;
             }
             pthread_t thread;
-            if (pthread_create(&thread, NULL, PeakSSHClientThread, session) == 0) {
+            if (pthread_create(&thread, NULL, CoreSSHClientThread, session) == 0) {
                 pthread_detach(thread);
             } else {
                 ssh_disconnect(session);
@@ -1209,36 +1209,36 @@ static void *PeakSSHListener(void *argument)
     return NULL;
 }
 
-static BOOL PeakSSHTryPort(NSInteger port, NSString **error)
+static BOOL CoreSSHTryPort(NSInteger port, NSString **error)
 {
-    gPeakBind = ssh_bind_new();
-    if (!gPeakBind) {
+    gCoreBind = ssh_bind_new();
+    if (!gCoreBind) {
         if (error) *error = @"ssh_bind_new failed";
         return NO;
     }
     unsigned int bindPort = (unsigned int)port;
-    ssh_bind_options_set(gPeakBind, SSH_BIND_OPTIONS_BINDADDR, "0.0.0.0");
-    ssh_bind_options_set(gPeakBind, SSH_BIND_OPTIONS_BINDPORT, &bindPort);
+    ssh_bind_options_set(gCoreBind, SSH_BIND_OPTIONS_BINDADDR, "0.0.0.0");
+    ssh_bind_options_set(gCoreBind, SSH_BIND_OPTIONS_BINDPORT, &bindPort);
     int keyResult = SSH_ERROR;
-    if (gPeakHostKeyPath.length) {
-        keyResult = ssh_bind_options_set(gPeakBind, SSH_BIND_OPTIONS_HOSTKEY,
-            gPeakHostKeyPath.UTF8String);
+    if (gCoreHostKeyPath.length) {
+        keyResult = ssh_bind_options_set(gCoreBind, SSH_BIND_OPTIONS_HOSTKEY,
+            gCoreHostKeyPath.UTF8String);
     }
-    if (keyResult != SSH_OK && gPeakHostKey) {
-        keyResult = ssh_bind_options_set(gPeakBind, SSH_BIND_OPTIONS_IMPORT_KEY, gPeakHostKey);
+    if (keyResult != SSH_OK && gCoreHostKey) {
+        keyResult = ssh_bind_options_set(gCoreBind, SSH_BIND_OPTIONS_IMPORT_KEY, gCoreHostKey);
     }
-    if (ssh_bind_listen(gPeakBind) != SSH_OK) {
+    if (ssh_bind_listen(gCoreBind) != SSH_OK) {
         if (error) *error = [NSString stringWithFormat:@"listen failed on port %ld: %s",
-            (long)port, ssh_get_error(gPeakBind)];
-        ssh_bind_free(gPeakBind);
-        gPeakBind = NULL;
+            (long)port, ssh_get_error(gCoreBind)];
+        ssh_bind_free(gCoreBind);
+        gCoreBind = NULL;
         return NO;
     }
-    gPeakSSHPort = port;
+    gCoreSSHPort = port;
     return YES;
 }
 
-static NSInteger PeakSSHConfiguredPort(void)
+static NSInteger CoreSSHConfiguredPort(void)
 {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:@"CoreLLMSSHPort"];
     NSInteger port = [value respondsToSelector:@selector(integerValue)] ? [value integerValue] : 2222;
@@ -1246,102 +1246,102 @@ static NSInteger PeakSSHConfiguredPort(void)
     return port;
 }
 
-BOOL PeakSSHServerStart(void)
+BOOL CoreSSHServerStart(void)
 {
-    @synchronized (PeakSSHLockObject()) {
-        if (gPeakSSHRunning) return YES;
-        // 保持 PeakShellCommands.m 中的 MAIN 命令符号不被链接器裁剪。
-        gPeakShellCommandsAnchor = (const void *)PeakShellCommandsAnchor;
-        if (gPeakShellCommandsAnchor == NULL) return NO;
-        if (!PeakSSHLibraryAvailable()) {
-            gPeakSSHLastError = @"libssh is not linked in this build";
+    @synchronized (CoreSSHLockObject()) {
+        if (gCoreSSHRunning) return YES;
+        // 保持 CoreShellCommands.m 中的 MAIN 命令符号不被链接器裁剪。
+        gCoreShellCommandsAnchor = (const void *)CoreShellCommandsAnchor;
+        if (gCoreShellCommandsAnchor == NULL) return NO;
+        if (!CoreSSHLibraryAvailable()) {
+            gCoreSSHLastError = @"libssh is not linked in this build";
             return NO;
         }
         ssh_init();
 
-        gPeakHostKeyPath = PeakSSHHostKeyFilePath();
-        if (![[NSFileManager defaultManager] fileExistsAtPath:gPeakHostKeyPath]) {
+        gCoreHostKeyPath = CoreSSHHostKeyFilePath();
+        if (![[NSFileManager defaultManager] fileExistsAtPath:gCoreHostKeyPath]) {
             ssh_key key = NULL;
             if (ssh_pki_generate(SSH_KEYTYPE_RSA, 2048, &key) != SSH_OK || !key) {
-                gPeakSSHLastError = @"failed to generate SSH host key";
+                gCoreSSHLastError = @"failed to generate SSH host key";
                 return NO;
             }
             if (ssh_pki_export_privkey_file(key, NULL, NULL, NULL,
-                    gPeakHostKeyPath.fileSystemRepresentation) == SSH_OK) {
-                chmod(gPeakHostKeyPath.fileSystemRepresentation, 0600);
+                    gCoreHostKeyPath.fileSystemRepresentation) == SSH_OK) {
+                chmod(gCoreHostKeyPath.fileSystemRepresentation, 0600);
             }
-            gPeakHostKey = key;
+            gCoreHostKey = key;
         }
 
-        gPeakSSHRunning = YES;
+        gCoreSSHRunning = YES;
         BOOL bound = NO;
         NSString *lastError = nil;
-        NSInteger requested = PeakSSHConfiguredPort();
+        NSInteger requested = CoreSSHConfiguredPort();
         for (NSInteger port = requested; port < requested + 12 && port <= 65535; port++) {
-            if (PeakSSHTryPort(port, &lastError)) { bound = YES; break; }
+            if (CoreSSHTryPort(port, &lastError)) { bound = YES; break; }
         }
         if (!bound) {
-            gPeakSSHRunning = NO;
-            gPeakSSHLastError = lastError ?: @"unable to bind SSH port";
-            PeakSSHLog([NSString stringWithFormat:@"start failed: %@", gPeakSSHLastError]);
+            gCoreSSHRunning = NO;
+            gCoreSSHLastError = lastError ?: @"unable to bind SSH port";
+            CoreSSHLog([NSString stringWithFormat:@"start failed: %@", gCoreSSHLastError]);
             return NO;
         }
-        if (pthread_create(&gPeakListenerThread, NULL, PeakSSHListener, NULL) != 0) {
-            gPeakSSHRunning = NO;
-            if (gPeakBind) { ssh_bind_free(gPeakBind); gPeakBind = NULL; }
-            gPeakSSHLastError = @"failed to create SSH listener thread";
+        if (pthread_create(&gCoreListenerThread, NULL, CoreSSHListener, NULL) != 0) {
+            gCoreSSHRunning = NO;
+            if (gCoreBind) { ssh_bind_free(gCoreBind); gCoreBind = NULL; }
+            gCoreSSHLastError = @"failed to create SSH listener thread";
             return NO;
         }
-        gPeakSSHLastError = nil;
-        PeakSSHLog([NSString stringWithFormat:@"started port=%ld url=%@",
-            (long)gPeakSSHPort, PeakSSHServerURL()]);
+        gCoreSSHLastError = nil;
+        CoreSSHLog([NSString stringWithFormat:@"started port=%ld url=%@",
+            (long)gCoreSSHPort, CoreSSHServerURL()]);
         return YES;
     }
 }
 
-void PeakSSHServerStop(void)
+void CoreSSHServerStop(void)
 {
-    @synchronized (PeakSSHLockObject()) {
-        if (!gPeakSSHRunning && !gPeakBind) return;
-        gPeakSSHRunning = NO;
-        if (gPeakBind) {
-            socket_t listener = ssh_bind_get_fd(gPeakBind);
+    @synchronized (CoreSSHLockObject()) {
+        if (!gCoreSSHRunning && !gCoreBind) return;
+        gCoreSSHRunning = NO;
+        if (gCoreBind) {
+            socket_t listener = ssh_bind_get_fd(gCoreBind);
             if (listener != SSH_INVALID_SOCKET) shutdown(listener, SHUT_RDWR);
         }
-        if (gPeakListenerThread) {
-            pthread_join(gPeakListenerThread, NULL);
-            gPeakListenerThread = 0;
+        if (gCoreListenerThread) {
+            pthread_join(gCoreListenerThread, NULL);
+            gCoreListenerThread = 0;
         }
-        if (gPeakBind) {
-            ssh_bind_free(gPeakBind);
-            gPeakBind = NULL;
+        if (gCoreBind) {
+            ssh_bind_free(gCoreBind);
+            gCoreBind = NULL;
         }
-        if (gPeakHostKey) {
-            ssh_key_free(gPeakHostKey);
-            gPeakHostKey = NULL;
+        if (gCoreHostKey) {
+            ssh_key_free(gCoreHostKey);
+            gCoreHostKey = NULL;
         }
-        PeakSSHLog(@"stopped");
+        CoreSSHLog(@"stopped");
     }
 }
 
-BOOL PeakSSHServerIsRunning(void)
+BOOL CoreSSHServerIsRunning(void)
 {
-    return gPeakSSHRunning;
+    return gCoreSSHRunning;
 }
 
-NSInteger PeakSSHServerPort(void)
+NSInteger CoreSSHServerPort(void)
 {
-    if (gPeakSSHRunning) return gPeakSSHPort;
-    return PeakSSHConfiguredPort();
+    if (gCoreSSHRunning) return gCoreSSHPort;
+    return CoreSSHConfiguredPort();
 }
 
-void PeakSSHServerSetPort(NSInteger port)
+void CoreSSHServerSetPort(NSInteger port)
 {
     if (port < 1024 || port > 65535) port = 2222;
     [NSUserDefaults.standardUserDefaults setInteger:port forKey:@"CoreLLMSSHPort"];
 }
 
-NSString *PeakSSHServerURL(void)
+NSString *CoreSSHServerURL(void)
 {
     struct ifaddrs *interfaces = NULL;
     NSString *ip = nil;
@@ -1363,19 +1363,19 @@ NSString *PeakSSHServerURL(void)
         freeifaddrs(interfaces);
     }
     return [NSString stringWithFormat:@"ssh -p %ld mobile@%@",
-        (long)PeakSSHServerPort(), ip ?: @"127.0.0.1"];
+        (long)CoreSSHServerPort(), ip ?: @"127.0.0.1"];
 }
 
-NSString *PeakSSHServerLastError(void)
+NSString *CoreSSHServerLastError(void)
 {
-    return gPeakSSHLastError;
+    return gCoreSSHLastError;
 }
 
-NSString *PeakSSHServerStatusText(void)
+NSString *CoreSSHServerStatusText(void)
 {
-    NSInteger port = PeakSSHServerPort();
-    BOOL english = PeakSSHIsEnglishUI();
-    if (PeakSSHServerIsRunning()) {
+    NSInteger port = CoreSSHServerPort();
+    BOOL english = CoreSSHIsEnglishUI();
+    if (CoreSSHServerIsRunning()) {
         if (english) {
             return [NSString stringWithFormat:
                 @"sshd: running (in-process libssh SSH/SFTP server)\n"
@@ -1384,7 +1384,7 @@ NSString *PeakSSHServerStatusText(void)
                 @"  SSH:  %@\n"
                 @"  SFTP: sftp -P %ld mobile@<device-ip>\n"
                 @"  Root: App Documents (~)",
-                (long)port, PeakSSHServerURL(), (long)port];
+                (long)port, CoreSSHServerURL(), (long)port];
         }
         return [NSString stringWithFormat:
             @"sshd: 运行中（libssh 进程内 SSH/SFTP 服务）\n"
@@ -1393,17 +1393,17 @@ NSString *PeakSSHServerStatusText(void)
             @"  SSH:  %@\n"
             @"  SFTP: sftp -P %ld mobile@<device-ip>\n"
             @"  根目录: App Documents（~）",
-            (long)port, PeakSSHServerURL(), (long)port];
+            (long)port, CoreSSHServerURL(), (long)port];
     }
     if (english) {
-        NSString *error = gPeakSSHLastError.length ? [@"\n  Last error: " stringByAppendingString:gPeakSSHLastError] : @"";
+        NSString *error = gCoreSSHLastError.length ? [@"\n  Last error: " stringByAppendingString:gCoreSSHLastError] : @"";
         return [NSString stringWithFormat:
             @"sshd: not running\n"
             @"  Configured port: %ld\n"
             @"  Usage: sshd start | stop | restart | status | port <n> | url%@",
             (long)port, error];
     }
-    NSString *error = gPeakSSHLastError.length ? [@"\n  上次错误: " stringByAppendingString:gPeakSSHLastError] : @"";
+    NSString *error = gCoreSSHLastError.length ? [@"\n  上次错误: " stringByAppendingString:gCoreSSHLastError] : @"";
     return [NSString stringWithFormat:
         @"sshd: 未运行\n"
         @"  配置端口: %ld\n"
@@ -1413,13 +1413,13 @@ NSString *PeakSSHServerStatusText(void)
 
 #else
 
-BOOL PeakSSHServerStart(void) { return NO; }
-void PeakSSHServerStop(void) {}
-BOOL PeakSSHServerIsRunning(void) { return NO; }
-NSInteger PeakSSHServerPort(void) { return 0; }
-void PeakSSHServerSetPort(NSInteger port) { (void)port; }
-NSString *PeakSSHServerURL(void) { return @""; }
-NSString *PeakSSHServerLastError(void) { return @"only available in Developer build"; }
-NSString *PeakSSHServerStatusText(void) { return @"sshd: only available in Developer build"; }
+BOOL CoreSSHServerStart(void) { return NO; }
+void CoreSSHServerStop(void) {}
+BOOL CoreSSHServerIsRunning(void) { return NO; }
+NSInteger CoreSSHServerPort(void) { return 0; }
+void CoreSSHServerSetPort(NSInteger port) { (void)port; }
+NSString *CoreSSHServerURL(void) { return @""; }
+NSString *CoreSSHServerLastError(void) { return @"only available in Developer build"; }
+NSString *CoreSSHServerStatusText(void) { return @"sshd: only available in Developer build"; }
 
 #endif

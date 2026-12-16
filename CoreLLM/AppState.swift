@@ -139,9 +139,9 @@ final class AppState {
             try? await Task.sleep(nanoseconds: 450_000_000)
             DispatchQueue.global(qos: .utility).async {
                 _ = AShellBridge.shared.isAvailable
-                let ok = PeakSSHServerStart()
-                let url = PeakSSHServerURL()
-                let err = PeakSSHServerLastError() ?? ""
+                let ok = CoreSSHServerStart()
+                let url = CoreSSHServerURL()
+                let err = CoreSSHServerLastError() ?? ""
                 DispatchQueue.main.async {
                     EngineLog.shared.add("SSHD \(ok ? "started" : "failed") · \(url)\(ok ? "" : " · \(err)")")
                 }
@@ -438,10 +438,10 @@ final class AppState {
                 guard let self else { return }
                 EngineLog.shared.add("PIP PAIR TEST code=\(code)")
                 self.settings.backgroundPiPEnabled = true
-                PeakPiPController.shared.startForPairing(detail: "本机配对中 · 请前往 设置 › 开发者模式")
-                PeakPiPController.shared.updatePairingCode(code, state: "code")
+                CorePiPController.shared.startForPairing(detail: "本机配对中 · 请前往 设置 › 开发者模式")
+                CorePiPController.shared.updatePairingCode(code, state: "code")
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
-                PeakPiPController.shared.stop()
+                CorePiPController.shared.stop()
                 self.settings.backgroundPiPEnabled = false
                 EngineLog.shared.add("PIP PAIR TEST stop")
             }
@@ -451,9 +451,9 @@ final class AppState {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 guard let self else { return }
                 EngineLog.shared.add("PIP TEST start seconds=\(pipSeconds)")
-                PeakPiPController.shared.startOrUpdate(detail: "PiP 测试 · 模型运行中")
+                CorePiPController.shared.startOrUpdate(detail: "PiP 测试 · 模型运行中")
                 try? await Task.sleep(nanoseconds: UInt64(pipSeconds) * 1_000_000_000)
-                PeakPiPController.shared.stop()
+                CorePiPController.shared.stop()
                 EngineLog.shared.add("PIP TEST stop")
             }
         }
@@ -1335,14 +1335,14 @@ final class AppState {
     func syncBackgroundPiP() {
         let enabled = settings.backgroundPiPEnabled ?? false
         if enabled && isBusyForPiP {
-            PeakPiPController.shared.startOrUpdate(detail: pipDetailText)
-        } else if PeakPiPController.shared.isActive {
-            PeakPiPController.shared.stop()
+            CorePiPController.shared.startOrUpdate(detail: pipDetailText)
+        } else if CorePiPController.shared.isActive {
+            CorePiPController.shared.stop()
         }
     }
 
     func setBackgroundPiPEnabled(_ enabled: Bool) {
-        if enabled && !PeakPiPController.isSupported {
+        if enabled && !CorePiPController.isSupported {
             errorMessage = "当前设备或系统不支持画中画（PiP）"
             settings.backgroundPiPEnabled = false
             saveSettings()
@@ -1350,7 +1350,7 @@ final class AppState {
         }
         settings.backgroundPiPEnabled = enabled
         saveSettings()
-        if !enabled { PeakPiPController.shared.stop() }
+        if !enabled { CorePiPController.shared.stop() }
         syncBackgroundPiP()
     }
 
@@ -1359,13 +1359,13 @@ final class AppState {
         switch phase {
         case .background:
             if (settings.backgroundPiPEnabled ?? false) && isBusyForPiP {
-                PeakPiPController.shared.startOrUpdate(detail: pipDetailText)
-                PeakPiPController.shared.ensureBackgroundRunning()
+                CorePiPController.shared.startOrUpdate(detail: pipDetailText)
+                CorePiPController.shared.ensureBackgroundRunning()
             } else {
-                PeakPiPController.shared.endBackgroundFallback()
+                CorePiPController.shared.endBackgroundFallback()
             }
         case .active:
-            PeakPiPController.shared.endBackgroundFallback()
+            CorePiPController.shared.endBackgroundFallback()
             syncBackgroundPiP()
         case .inactive:
             break

@@ -3,8 +3,8 @@ import Foundation
 /// C -> Swift 端侧工具链桥：
 /// - SSH / a-Shell dash 脚本内调用 xcodebuild、xcrun、codesign、ldid、zsign、bash、zsh、swiftc 等
 /// - TerminalSession 原生路径直接调用同一套实现
-@_cdecl("PeakToolchainRunArgv")
-public func PeakToolchainRunArgv(_ argc: Int32,
+@_cdecl("CoreToolchainRunArgv")
+public func CoreToolchainRunArgv(_ argc: Int32,
                                  _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?,
                                  _ cwd: UnsafePointer<CChar>,
                                  _ outStatus: UnsafeMutablePointer<Int32>) -> UnsafeMutablePointer<CChar>? {
@@ -22,8 +22,8 @@ public func PeakToolchainRunArgv(_ argc: Int32,
     return strdup(result.0)
 }
 
-@_cdecl("PeakToolchainRunLine")
-public func PeakToolchainRunLine(_ line: UnsafePointer<CChar>,
+@_cdecl("CoreToolchainRunLine")
+public func CoreToolchainRunLine(_ line: UnsafePointer<CChar>,
                                  _ cwd: UnsafePointer<CChar>,
                                  _ outStatus: UnsafeMutablePointer<Int32>) -> UnsafeMutablePointer<CChar>? {
     let raw = String(cString: line)
@@ -42,9 +42,9 @@ private func runOnMain(args: [String], cwd: String) -> (String, Int32) {
     let semaphore = DispatchSemaphore(value: 0)
     var output = ""
     var status: Int32 = 0
-    PeakIOSRuntimeToolchainEnter()
+    CoreIOSRuntimeToolchainEnter()
     Task { @MainActor in
-        let result = await PeakToolchainCLI.run(args: args, cwd: cwd)
+        let result = await CoreToolchainCLI.run(args: args, cwd: cwd)
         output = result.0
         status = result.1
         semaphore.signal()
@@ -53,12 +53,12 @@ private func runOnMain(args: [String], cwd: String) -> (String, Int32) {
         output = "toolchain: command timed out"
         status = 124
     }
-    PeakIOSRuntimeToolchainExit()
+    CoreIOSRuntimeToolchainExit()
     return (output, status)
 }
 
 @MainActor
-enum PeakToolchainCLI {
+enum CoreToolchainCLI {
     static func run(args: [String], cwd: String) async -> (String, Int32) {
         guard let first = args.first, !first.isEmpty else {
             return ("CoreLLM toolchain: missing command", 2)

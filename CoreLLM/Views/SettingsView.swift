@@ -484,10 +484,10 @@ struct SettingsView: View {
                 }
                 .tint(Theme.mint)
                 HStack(spacing: 6) {
-                    Image(systemName: PeakPiPController.isSupported ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    Image(systemName: CorePiPController.isSupported ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .font(.system(size: 10))
-                        .foregroundStyle(PeakPiPController.isSupported ? Theme.mint : Theme.amber)
-                    Text(PeakPiPController.isSupported
+                        .foregroundStyle(CorePiPController.isSupported ? Theme.mint : Theme.amber)
+                    Text(CorePiPController.isSupported
                          ? L10n.t("当前设备支持画中画（PiP）· 需要系统「设置 → 通用 → 画中画」处于开启状态")
                          : L10n.t("当前设备或系统不支持画中画（PiP）"))
                         .font(.system(size: 10))

@@ -686,7 +686,7 @@ extension DeveloperTools {
             if seen.contains(key), family == UInt8(AF_INET6) { continue }
             seen.insert(key)
             let network = family == UInt8(AF_INET) ? "\(address.split(separator: ".").prefix(3).joined(separator: ".")).0" : "fe80::/64"
-            lines.append("\(name.peakPad(to: 11)) 1500   \(network.peakPad(to: 14))\(address.peakPad(to: 19))-     -        -     -     -")
+            lines.append("\(name.corePad(to: 11)) 1500   \(network.corePad(to: 14))\(address.corePad(to: 19))-     -        -     -     -")
         }
         return lines
     }
@@ -789,9 +789,9 @@ extension DeveloperTools {
         } else {
             lines.append("Routing tables")
             lines.append("Destination        Gateway            Flags        Netif")
-            lines.append("default            \(gateway.peakPad(to: 19))UGSc         \(primary.name)")
+            lines.append("default            \(gateway.corePad(to: 19))UGSc         \(primary.name)")
             let parts = primary.address.split(separator: ".").prefix(3).joined(separator: ".")
-            let network = "\(parts).0/24".peakPad(to: 19)
+            let network = "\(parts).0/24".corePad(to: 19)
             lines.append("\(network) link#1             UC           \(primary.name)")
             lines.append("127.0.0.1          127.0.0.1          UH           lo0")
         }
@@ -988,7 +988,7 @@ extension DeveloperTools {
             let serial = "\(host):\(port)"
             let outcome: (String, String?) = await withCheckedContinuation { (continuation: CheckedContinuation<(String, String?), Never>) in
                 DispatchQueue.global(qos: .userInitiated).async {
-                    continuation.resume(returning: PeakADB.probe(host: host, port: port, timeout: 3))
+                    continuation.resume(returning: CoreADB.probe(host: host, port: port, timeout: 3))
                 }
             }
             if outcome.0 == "offline" {
@@ -1024,7 +1024,7 @@ extension DeveloperTools {
                         var output: [(String, String, String?)] = []
                         for serial in targets {
                             let (host, port) = DeveloperTools.adbSplitSerial(serial)
-                            let probe = PeakADB.probe(host: host, port: port, timeout: 2)
+                            let probe = CoreADB.probe(host: host, port: port, timeout: 2)
                             output.append((serial, probe.0, probe.1))
                         }
                         continuation.resume(returning: output)
@@ -1046,7 +1046,7 @@ extension DeveloperTools {
             let (host, port) = adbSplitSerial(serial)
             let outcome: (String, String?) = await withCheckedContinuation { (continuation: CheckedContinuation<(String, String?), Never>) in
                 DispatchQueue.global(qos: .userInitiated).async {
-                    continuation.resume(returning: PeakADB.probe(host: host, port: port, timeout: 2))
+                    continuation.resume(returning: CoreADB.probe(host: host, port: port, timeout: 2))
                 }
             }
             return outcome.0 == "offline" ? "error: device '\(serial)' not found" : outcome.0
@@ -1063,7 +1063,7 @@ extension DeveloperTools {
             let (host, port) = adbSplitSerial(serial)
             let output: String = await withCheckedContinuation { (continuation: CheckedContinuation<String, Never>) in
                 DispatchQueue.global(qos: .userInitiated).async {
-                    continuation.resume(returning: PeakADB.shell(host: host, port: port, command: shellCommand, timeout: 20))
+                    continuation.resume(returning: CoreADB.shell(host: host, port: port, command: shellCommand, timeout: 20))
                 }
             }
             return output
@@ -1164,7 +1164,7 @@ extension DeveloperTools {
                 let size = ((firmware["size"] as? NSNumber)?.int64Value ?? 0)
                 let sizeText = ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
                 let mark = signed ? "✓ 签名" : "  未签名"
-                lines.append("\(version.peakPad(to: 10)) \(build.peakPad(to: 12)) \(mark)  \(sizeText.peakPad(to: 10)) \(firmware["url"] as? String ?? "")")
+                lines.append("\(version.corePad(to: 10)) \(build.corePad(to: 12)) \(mark)  \(sizeText.corePad(to: 10)) \(firmware["url"] as? String ?? "")")
             }
             if sorted.count > 60 { lines.append("… 仅显示前 60 个版本（共 \(sorted.count) 个）") }
             return lines.joined(separator: "\n")
@@ -1736,7 +1736,7 @@ extension DeveloperTools {
 
 // MARK: - ADB 协议（原生 TCP 客户端）
 
-enum PeakADB {
+enum CoreADB {
     static let A_CNXN: UInt32 = 0x4E584E43
     static let A_AUTH: UInt32 = 0x48545541
     static let A_OPEN: UInt32 = 0x4E45504F
@@ -1985,7 +1985,7 @@ extension DeveloperTools.MachOSlice {
 
 
 private extension String {
-    func peakPad(to width: Int) -> String {
+    func corePad(to width: Int) -> String {
         count >= width ? self : self + String(repeating: " ", count: width - count)
     }
 }

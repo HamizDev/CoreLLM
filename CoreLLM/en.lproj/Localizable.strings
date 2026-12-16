@@ -1877,7 +1877,7 @@
 "配对进程已退出" = "Pairing process exited";
 "a-Shell Python 运行时不可用" = "a-Shell Python runtime unavailable";
 "a-Shell Python 运行时不可用，无法启动本机配对" = "a-Shell Python runtime unavailable; cannot start pairing";
-"调试脚本缺失：peak_bari.py 未打包进 App" = "Debug script missing: peak_bari.py is not bundled";
+"调试脚本缺失：core_bari.py 未打包进 App" = "Debug script missing: core_bari.py is not bundled";
 "本机配对仅在 Developer 版本提供" = "On-device pairing is only available in the Developer build";
 "本机调试功能仅在 Developer 版本提供" = "On-device debugging is only available in the Developer build";
 "清除配对记录" = "Delete Pairing Record";

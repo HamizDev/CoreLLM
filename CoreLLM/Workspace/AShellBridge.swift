@@ -515,12 +515,12 @@ final class AShellBridge {
         let exclusiveCwd = exclusive || AShellCoordinator.shared.needsExclusiveCwd(command: trimmed)
         return await withCheckedContinuation { (continuation: CheckedContinuation<String, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
-                let skipRuntimeLock = PeakIOSRuntimeToolchainActive() != 0
+                let skipRuntimeLock = CoreIOSRuntimeToolchainActive() != 0
                 if !skipRuntimeLock {
                     if exclusiveCwd {
-                        PeakIOSRuntimeLock()
+                        CoreIOSRuntimeLock()
                     } else {
-                        PeakIOSRuntimeReaderLock()
+                        CoreIOSRuntimeReaderLock()
                     }
                 }
                 let shouldChdir = AShellCoordinator.shared.acquire(cwd: cwd)
@@ -539,9 +539,9 @@ final class AShellBridge {
                     AShellCoordinator.shared.release()
                     if !skipRuntimeLock {
                         if exclusiveCwd {
-                            PeakIOSRuntimeUnlock()
+                            CoreIOSRuntimeUnlock()
                         } else {
-                            PeakIOSRuntimeReaderUnlock()
+                            CoreIOSRuntimeReaderUnlock()
                         }
                     }
                 }

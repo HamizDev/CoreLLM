@@ -189,7 +189,7 @@ final class WorkspaceAgent {
             await run("{\"tool\":\"viewer\",\"path\":\"\(sqlitePath)\",\"viewer\":\"sqlite\",\"action\":\"read\",\"sql\":\"SELECT * FROM t\"}")
             try? workspace.remove(sqlitePath)
         }
-        await run(#"{"tool":"inject_context","text":"CODEWORD=PEAK-CTX-42"}"#)
+        await run(#"{"tool":"inject_context","text":"CODEWORD=CORE-CTX-42"}"#)
         await run(#"{"tool":"subagent","task":"Return exactly the text SUBAGENT_OK. Do not call any tools."}"#)
         await run("{\"tool\":\"process_metrics\",\"pid\":\(ProcessInfo.processInfo.processIdentifier)}")
 
@@ -1660,7 +1660,7 @@ final class WorkspaceAgent {
         case "plist_editor": return "viewer"
         case "zip_view", "zip_browser": return "viewer"
         case "reverse_engineer", "analyze_binary", "macho", "binary_analysis", "inspect_binary", "class_dump": return "reverse"
-        case "device_debug", "xcode_debug", "devicectl", "coredebug", "peakdebug", "iosdebug", "on_device_debug": return "ios_debug"
+        case "device_debug", "xcode_debug", "devicectl", "coredebug", "iosdebug", "on_device_debug": return "ios_debug"
         case "whereis", "command_path", "find_command", "command_which": return "which"
         case "pdf", "extract_pdf", "pdf_extract": return "pdf_text"
         case "resize_image", "image_scale": return "image_resize"

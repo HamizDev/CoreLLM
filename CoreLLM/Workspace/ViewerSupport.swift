@@ -224,7 +224,7 @@ enum ViewerFileIO {
     /// 把数据写入临时目录，供 QuickLook / AVPlayer / SQLite 等需要真实文件 URL 的组件使用。
     static func materialize(data: Data, name: String) throws -> (dir: URL, url: URL) {
         let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("peak-viewer-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("core-viewer-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent(sanitizeName(name))
         try data.write(to: url, options: .atomic)

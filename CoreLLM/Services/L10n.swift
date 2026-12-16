@@ -58,7 +58,7 @@ enum L10n {
         // 供 ObjC 终端/SFTP/SSH 帮助文本判断当前界面语言（跟随系统或 --lang 覆盖）。
         setenv("CORELLM_UI_LANG", languageCode, 1)
         let original = #selector(Bundle.localizedString(forKey:value:table:))
-        let replacement = #selector(Bundle.peak_l10n_localizedString(forKey:value:table:))
+        let replacement = #selector(Bundle.core_l10n_localizedString(forKey:value:table:))
         guard let a = class_getInstanceMethod(Bundle.self, original),
               let b = class_getInstanceMethod(Bundle.self, replacement) else { return }
         method_exchangeImplementations(a, b)
@@ -127,8 +127,8 @@ enum L10n {
 
 extension Bundle {
     /// 与系统实现交换；英文环境下把查找结果再做一次动态短语翻译。
-    @objc func peak_l10n_localizedString(forKey key: String, value: String?, table tableName: String?) -> String {
-        let result = peak_l10n_localizedString(forKey: key, value: value, table: tableName)
+    @objc func core_l10n_localizedString(forKey key: String, value: String?, table tableName: String?) -> String {
+        let result = core_l10n_localizedString(forKey: key, value: value, table: tableName)
         guard L10n.isEnglish, self === Bundle.main, !result.isEmpty else { return result }
         return L10n.t(result)
     }

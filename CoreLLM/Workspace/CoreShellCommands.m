@@ -1,5 +1,5 @@
 //
-//  PeakShellCommands.m
+//  CoreShellCommands.m
 //  CoreLLM Developer
 //
 //  MAIN-linked shell commands exposed to a-Shell's ios_system command table
@@ -28,7 +28,7 @@
 #include <signal.h>
 #include <mach-o/dyld.h>
 
-static FILE *PeakCmdOut(void)
+static FILE *CoreCmdOut(void)
 {
     static FILE *(*fn)(void) = NULL;
     if (!fn) {
@@ -38,7 +38,7 @@ static FILE *PeakCmdOut(void)
     return fn ? fn() : stdout;
 }
 
-static FILE *PeakCmdErr(void)
+static FILE *CoreCmdErr(void)
 {
     static FILE *(*fn)(void) = NULL;
     if (!fn) {
@@ -48,7 +48,7 @@ static FILE *PeakCmdErr(void)
     return fn ? fn() : stderr;
 }
 
-static int PeakParseMode(const char *text, mode_t *mode)
+static int CoreParseMode(const char *text, mode_t *mode)
 {
     if (!text || !*text) return -1;
     char *end = NULL;
@@ -59,7 +59,7 @@ static int PeakParseMode(const char *text, mode_t *mode)
     return 0;
 }
 
-static int PeakParseSize(const char *text, int *relative, long long *value)
+static int CoreParseSize(const char *text, int *relative, long long *value)
 {
     if (!text || !*text) return -1;
     *relative = 0;
@@ -87,7 +87,7 @@ static int PeakParseSize(const char *text, int *relative, long long *value)
     return 0;
 }
 
-static int PeakMkdirParents(const char *path, mode_t mode)
+static int CoreMkdirParents(const char *path, mode_t mode)
 {
     char buffer[PATH_MAX];
     size_t length = strlen(path);
@@ -104,7 +104,7 @@ static int PeakMkdirParents(const char *path, mode_t mode)
     return 0;
 }
 
-static int PeakCopyRegularFile(const char *source, const char *destination,
+static int CoreCopyRegularFile(const char *source, const char *destination,
                                mode_t mode, int preserveTimes)
 {
     int inFD = open(source, O_RDONLY);
@@ -144,8 +144,8 @@ static int PeakCopyRegularFile(const char *source, const char *destination,
 __attribute__((used, visibility("default")))
 int peak_which_main(int argc, char **argv)
 {
-    FILE *out = PeakCmdOut();
-    FILE *err = PeakCmdErr();
+    FILE *out = CoreCmdOut();
+    FILE *err = CoreCmdErr();
     if (argc < 2) {
         fprintf(err, "usage: which command...\n");
         return 1;
@@ -196,7 +196,7 @@ int peak_which_main(int argc, char **argv)
 __attribute__((used, visibility("default")))
 int peak_truncate_main(int argc, char **argv)
 {
-    FILE *err = PeakCmdErr();
+    FILE *err = CoreCmdErr();
     int noCreate = 0;
     int haveSize = 0;
     int relative = 0;
@@ -211,14 +211,14 @@ int peak_truncate_main(int argc, char **argv)
             index++;
         } else if (strcmp(arg, "-s") == 0 || strcmp(arg, "--size") == 0) {
             if (index + 1 >= argc) { fprintf(err, "truncate: -s requires an argument\n"); return 1; }
-            if (PeakParseSize(argv[index + 1], &relative, &sizeValue) != 0) {
+            if (CoreParseSize(argv[index + 1], &relative, &sizeValue) != 0) {
                 fprintf(err, "truncate: invalid size '%s'\n", argv[index + 1]);
                 return 1;
             }
             haveSize = 1;
             index += 2;
         } else if (strncmp(arg, "-s", 2) == 0 && arg[2]) {
-            if (PeakParseSize(arg + 2, &relative, &sizeValue) != 0) {
+            if (CoreParseSize(arg + 2, &relative, &sizeValue) != 0) {
                 fprintf(err, "truncate: invalid size '%s'\n", arg + 2);
                 return 1;
             }
@@ -278,8 +278,8 @@ int peak_truncate_main(int argc, char **argv)
 __attribute__((used, visibility("default")))
 int peak_umask_main(int argc, char **argv)
 {
-    FILE *out = PeakCmdOut();
-    FILE *err = PeakCmdErr();
+    FILE *out = CoreCmdOut();
+    FILE *err = CoreCmdErr();
     if (argc < 2) {
         mode_t current = umask(0);
         umask(current);
@@ -287,7 +287,7 @@ int peak_umask_main(int argc, char **argv)
         return 0;
     }
     mode_t newMask = 0;
-    if (PeakParseMode(argv[1], &newMask) != 0) {
+    if (CoreParseMode(argv[1], &newMask) != 0) {
         fprintf(err, "umask: invalid octal mask '%s'\n", argv[1]);
         return 1;
     }
@@ -300,8 +300,8 @@ int peak_umask_main(int argc, char **argv)
 __attribute__((used, visibility("default")))
 int peak_mktemp_main(int argc, char **argv)
 {
-    FILE *out = PeakCmdOut();
-    FILE *err = PeakCmdErr();
+    FILE *out = CoreCmdOut();
+    FILE *err = CoreCmdErr();
     int makeDirectory = 0;
     const char *tmpPrefix = NULL;
     const char *templateArg = NULL;
@@ -387,7 +387,7 @@ int peak_mktemp_main(int argc, char **argv)
 
 #pragma mark - xattr
 
-static int PeakXattrList(const char *path, int longFormat, int countPrefix, FILE *out, FILE *err)
+static int CoreXattrList(const char *path, int longFormat, int countPrefix, FILE *out, FILE *err)
 {
     ssize_t size = listxattr(path, NULL, 0, 0);
     if (size < 0) {
@@ -435,8 +435,8 @@ static int PeakXattrList(const char *path, int longFormat, int countPrefix, FILE
 __attribute__((used, visibility("default")))
 int peak_xattr_main(int argc, char **argv)
 {
-    FILE *out = PeakCmdOut();
-    FILE *err = PeakCmdErr();
+    FILE *out = CoreCmdOut();
+    FILE *err = CoreCmdErr();
     int longFormat = 0;
     int clearAll = 0;
     const char *printName = NULL;
@@ -519,7 +519,7 @@ int peak_xattr_main(int argc, char **argv)
             }
             free(names);
         } else {
-            if (PeakXattrList(path, longFormat, fileCount > 1, out, err) != 0) status = 1;
+            if (CoreXattrList(path, longFormat, fileCount > 1, out, err) != 0) status = 1;
         }
     }
     return status;
@@ -530,7 +530,7 @@ int peak_xattr_main(int argc, char **argv)
 __attribute__((used, visibility("default")))
 int peak_install_main(int argc, char **argv)
 {
-    FILE *err = PeakCmdErr();
+    FILE *err = CoreCmdErr();
     int directoryMode = 0;
     int preserveTimes = 0;
     int createLeadingDirs = 0;
@@ -544,12 +544,12 @@ int peak_install_main(int argc, char **argv)
         else if (strcmp(arg, "-D") == 0) { createLeadingDirs = 1; index++; }
         else if (strcmp(arg, "-v") == 0) { index++; }
         else if (strcmp(arg, "-m") == 0) {
-            if (index + 1 >= argc || PeakParseMode(argv[index + 1], &mode) != 0) {
+            if (index + 1 >= argc || CoreParseMode(argv[index + 1], &mode) != 0) {
                 fprintf(err, "install: invalid mode\n"); return 1;
             }
             haveMode = 1; index += 2;
         } else if (strncmp(arg, "-m", 2) == 0 && arg[2]) {
-            if (PeakParseMode(arg + 2, &mode) != 0) { fprintf(err, "install: invalid mode\n"); return 1; }
+            if (CoreParseMode(arg + 2, &mode) != 0) { fprintf(err, "install: invalid mode\n"); return 1; }
             haveMode = 1; index++;
         } else if (strcmp(arg, "--") == 0) {
             index++; break;
@@ -567,7 +567,7 @@ int peak_install_main(int argc, char **argv)
     if (directoryMode) {
         mode_t dirMode = haveMode ? mode : 0755;
         for (; index < argc; index++) {
-            if (PeakMkdirParents(argv[index], dirMode) != 0) {
+            if (CoreMkdirParents(argv[index], dirMode) != 0) {
                 fprintf(err, "install: %s: %s\n", argv[index], strerror(errno));
                 status = 1;
             } else if (chmod(argv[index], dirMode) != 0) {
@@ -595,7 +595,7 @@ int peak_install_main(int argc, char **argv)
         char *slash = strrchr(parent, '/');
         if (slash && slash != parent) {
             *slash = '\0';
-            PeakMkdirParents(parent, 0755);
+            CoreMkdirParents(parent, 0755);
         }
     }
     for (int i = index; i < argc - 1; i++) {
@@ -608,7 +608,7 @@ int peak_install_main(int argc, char **argv)
         } else {
             snprintf(target, sizeof(target), "%s", destination);
         }
-        if (PeakCopyRegularFile(source, target, haveMode ? mode : 0755, preserveTimes) != 0) {
+        if (CoreCopyRegularFile(source, target, haveMode ? mode : 0755, preserveTimes) != 0) {
             fprintf(err, "install: %s -> %s: %s\n", source, target, strerror(errno));
             status = 1;
         }
@@ -623,17 +623,17 @@ typedef struct {
     int argc;
     char **argv;
     int status;
-} PeakJBInvoke;
+} CoreJBInvoke;
 
-static void *PeakJBWorker(void *raw)
+static void *CoreJBWorker(void *raw)
 {
-    PeakJBInvoke *invoke = (PeakJBInvoke *)raw;
+    CoreJBInvoke *invoke = (CoreJBInvoke *)raw;
     int (*fn)(int, char **) = (int (*)(int, char **))invoke->entry;
     invoke->status = fn(invoke->argc, invoke->argv);
     return NULL;
 }
 
-static pthread_mutex_t gPeakJBFdMutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t gCoreJBFdMutex = PTHREAD_MUTEX_INITIALIZER;
 
 __attribute__((used, visibility("default")))
 int peak_jb_main(int argc, char **argv)
@@ -647,7 +647,7 @@ int peak_jb_main(int argc, char **argv)
             meta = [NSDictionary dictionaryWithContentsOfFile:path];
         }
     });
-    FILE *err = PeakCmdErr();
+    FILE *err = CoreCmdErr();
     NSString *name = [NSString stringWithUTF8String:argv[0]] ?: @"";
     NSString *base = name.lastPathComponent;
     NSDictionary *entry = meta[base] ?: meta[name] ?: meta[base.lowercaseString];
@@ -665,7 +665,7 @@ int peak_jb_main(int argc, char **argv)
         fflush(err);
         return 127;
     }
-    pthread_mutex_lock(&gPeakJBFdMutex);
+    pthread_mutex_lock(&gCoreJBFdMutex);
     struct sigaction savedPipe;
     memset(&savedPipe, 0, sizeof(savedPipe));
     sigaction(SIGPIPE, NULL, &savedPipe);
@@ -676,7 +676,7 @@ int peak_jb_main(int argc, char **argv)
         fprintf(err, "%s: %s\n", argv[0], e ? e : "dlopen failed");
         fflush(err);
         sigaction(SIGPIPE, &savedPipe, NULL);
-        pthread_mutex_unlock(&gPeakJBFdMutex);
+        pthread_mutex_unlock(&gCoreJBFdMutex);
         return 127;
     }
     uintptr_t baseAddr = 0;
@@ -696,25 +696,25 @@ int peak_jb_main(int argc, char **argv)
         fprintf(err, "%s: cannot locate loaded image\n", argv[0]);
         fflush(err);
         sigaction(SIGPIPE, &savedPipe, NULL);
-        pthread_mutex_unlock(&gPeakJBFdMutex);
+        pthread_mutex_unlock(&gCoreJBFdMutex);
         return 127;
     }
-    int outFd = fileno(PeakCmdOut());
-    int errFd = fileno(PeakCmdErr());
+    int outFd = fileno(CoreCmdOut());
+    int errFd = fileno(CoreCmdErr());
     fflush(stdout);
     fflush(stderr);
     int savedOut = dup(STDOUT_FILENO);
     int savedErr = dup(STDERR_FILENO);
     if (outFd >= 0) dup2(outFd, STDOUT_FILENO);
     if (errFd >= 0) dup2(errFd, STDERR_FILENO);
-    PeakJBInvoke invoke;
+    CoreJBInvoke invoke;
     invoke.entry = (void *)(baseAddr + (uintptr_t)entryOff);
     invoke.argc = argc;
     invoke.argv = argv;
     invoke.status = 0;
     pthread_t thread;
     int code = 127;
-    if (pthread_create(&thread, NULL, PeakJBWorker, &invoke) == 0) {
+    if (pthread_create(&thread, NULL, CoreJBWorker, &invoke) == 0) {
         void *retval = NULL;
         pthread_join(thread, &retval);
         if (retval != NULL) code = (int)(intptr_t)retval;
@@ -724,11 +724,11 @@ int peak_jb_main(int argc, char **argv)
     if (savedOut >= 0) { dup2(savedOut, STDOUT_FILENO); close(savedOut); }
     if (savedErr >= 0) { dup2(savedErr, STDERR_FILENO); close(savedErr); }
     sigaction(SIGPIPE, &savedPipe, NULL);
-    pthread_mutex_unlock(&gPeakJBFdMutex);
+    pthread_mutex_unlock(&gCoreJBFdMutex);
     return code;
 }
 
-extern char *PeakToolchainRunArgv(int argc, char **argv, const char *cwd, int *status);
+extern char *CoreToolchainRunArgv(int argc, char **argv, const char *cwd, int *status);
 
 static int peak_toolchain_main(int argc, char **argv)
 {
@@ -737,8 +737,8 @@ static int peak_toolchain_main(int argc, char **argv)
         snprintf(cwd, sizeof(cwd), "%s", "/");
     }
     int status = 0;
-    char *output = PeakToolchainRunArgv(argc, argv, cwd, &status);
-    FILE *out = PeakCmdOut();
+    char *output = CoreToolchainRunArgv(argc, argv, cwd, &status);
+    FILE *out = CoreCmdOut();
     if (output) {
         size_t length = strlen(output);
         if (length > 0) fwrite(output, 1, length, out);
@@ -775,6 +775,6 @@ int peak_zsh_main(int argc, char **argv) { return peak_toolchain_main(argc, argv
 #else
 
 // Public build: nothing exported (the runtime is not embedded).
-typedef int PeakShellCommandsPublicStub;
+typedef int CoreShellCommandsPublicStub;
 
 #endif

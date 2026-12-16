@@ -12,8 +12,8 @@ import CoreVideo
 /// 本机配对时直接把当前 6 位配对码画进悬浮窗（每 0.5 秒刷新），既保留后台运行，
 /// 又让用户在系统设置里也能看到配对码。
 @MainActor
-final class PeakPiPController: NSObject, AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate {
-    static let shared = PeakPiPController()
+final class CorePiPController: NSObject, AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate {
+    static let shared = CorePiPController()
 
     enum Mode {
         case model

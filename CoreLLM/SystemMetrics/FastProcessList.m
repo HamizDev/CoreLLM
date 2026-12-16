@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static NSString *ProcessName(struct peak_proc_bsdinfo *info, const char *path, pid_t pid) {
+static NSString *ProcessName(struct core_proc_bsdinfo *info, const char *path, pid_t pid) {
     if (info != NULL && info->pbi_name[0] != '\0') {
         return [NSString stringWithUTF8String:info->pbi_name];
     }
@@ -38,15 +38,15 @@ NSArray<NSDictionary<NSString *, id> *> *FastProcessList(void) {
         pid_t pid = pids[index];
         if (pid <= 0) continue;
 
-        struct peak_proc_taskinfo taskInfo;
+        struct core_proc_taskinfo taskInfo;
         memset(&taskInfo, 0, sizeof(taskInfo));
-        int taskBytes = proc_pidinfo(pid, PEAK_PROC_PIDTASKINFO, 0, &taskInfo, sizeof(taskInfo));
+        int taskBytes = proc_pidinfo(pid, CORE_PROC_PIDTASKINFO, 0, &taskInfo, sizeof(taskInfo));
 
-        struct peak_proc_bsdinfo bsdInfo;
+        struct core_proc_bsdinfo bsdInfo;
         memset(&bsdInfo, 0, sizeof(bsdInfo));
-        int bsdBytes = proc_pidinfo(pid, PEAK_PROC_PIDTBSDINFO, 0, &bsdInfo, sizeof(bsdInfo));
+        int bsdBytes = proc_pidinfo(pid, CORE_PROC_PIDTBSDINFO, 0, &bsdInfo, sizeof(bsdInfo));
 
-        char path[PEAK_PROC_PIDPATHINFO_MAXSIZE];
+        char path[CORE_PROC_PIDPATHINFO_MAXSIZE];
         memset(path, 0, sizeof(path));
         proc_pidpath(pid, path, sizeof(path));
 

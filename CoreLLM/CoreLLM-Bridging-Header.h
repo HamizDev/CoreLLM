@@ -8,4 +8,4 @@
 #import "SystemMetrics/ProcessMetricSampler.h"
 #import "SystemMetrics/TraceCapture.h"
 #import "SystemMetrics/FastProcessList.h"
-#import "Workspace/PeakSSHServer.h"
+#import "Workspace/CoreSSHServer.h"

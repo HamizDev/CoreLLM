@@ -5,7 +5,7 @@ import UserNotifications
 import Observation
 
 extension Notification.Name {
-    static let peakDebugPairingFinished = Notification.Name("CoreLLM.debugPairingFinished")
+    static let coreDebugPairingFinished = Notification.Name("CoreLLM.debugPairingFinished")
 }
 
 /// 本机调试桥：驱动内嵌 BariStore Python 模块完成本机配对、回环 VPN 检测，
@@ -51,9 +51,9 @@ final class DebugBridge {
 
     var docsPath: String { ModelStore.documentsDirectory.path }
     var bariHome: String { docsPath + "/.baristore" }
-    var statusPath: String { bariHome + "/peak-pair-status.json" }
-    var cancelPath: String { bariHome + "/peak-pair-cancel" }
-    var scriptPath: String { Bundle.main.bundlePath + "/peak_bari.py" }
+    var statusPath: String { bariHome + "/core-pair-status.json" }
+    var cancelPath: String { bariHome + "/core-pair-cancel" }
+    var scriptPath: String { Bundle.main.bundlePath + "/core_bari.py" }
     var publicPairingFile: String { docsPath + "/BariStore/pairing.plist" }
 
     private init() {}
@@ -73,7 +73,7 @@ final class DebugBridge {
     func runPython(_ args: [String], timeout: TimeInterval = 60) async -> String {
         #if CORELLM_DEVELOPER
         guard FileManager.default.fileExists(atPath: scriptPath) else {
-            return "调试脚本缺失：peak_bari.py 未打包进 App"
+            return "调试脚本缺失：core_bari.py 未打包进 App"
         }
         guard AShellBridge.shared.isAvailable else {
             return "a-Shell Python 运行时不可用"
@@ -162,7 +162,7 @@ final class DebugBridge {
         #if CORELLM_DEVELOPER
         guard !isPairing else { return }
         guard FileManager.default.fileExists(atPath: scriptPath) else {
-            actionMessage = "调试脚本缺失：peak_bari.py 未打包进 App"
+            actionMessage = "调试脚本缺失：core_bari.py 未打包进 App"
             return
         }
         guard AShellBridge.shared.isAvailable else {
@@ -183,7 +183,7 @@ final class DebugBridge {
         isPairing = true
         actionMessage = nil
         PairingGuard.requestNotificationPermission()
-        PeakPiPController.shared.startForPairing(detail: "本机配对中 · 请前往 设置 › 开发者模式")
+        CorePiPController.shared.startForPairing(detail: "本机配对中 · 请前往 设置 › 开发者模式")
         let args = ["pair", "--name", "CoreLLM", "--status", statusPath, "--cancel", cancelPath, "--wait", "300"]
         let command = pythonCommand(args)
         EngineLog.shared.add("PAIR start")
@@ -242,7 +242,7 @@ final class DebugBridge {
                 pairError = ""
             }
         }
-        PeakPiPController.shared.updatePairingCode(code, state: state, detail: error)
+        CorePiPController.shared.updatePairingCode(code, state: state, detail: error)
         if state == "code", !code.isEmpty, code != notifiedCode {
             notifiedCode = code
             UIPasteboard.general.string = code
@@ -274,8 +274,8 @@ final class DebugBridge {
         pairRunTask = nil
         PairingGuard.removePairNotification()
         EngineLog.shared.add("PAIR finished state=\(pairState) peer=\(pairPeer)")
-        PeakPiPController.shared.stop()
-        NotificationCenter.default.post(name: .peakDebugPairingFinished, object: nil)
+        CorePiPController.shared.stop()
+        NotificationCenter.default.post(name: .coreDebugPairingFinished, object: nil)
         if pairState == "paired" {
             actionMessage = "配对成功：\(pairPeer.isEmpty ? "iOS 设备" : pairPeer)"
             Task { @MainActor [weak self] in
