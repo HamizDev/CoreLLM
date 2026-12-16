@@ -65,6 +65,61 @@ enum Hardware {
         return map[deviceIdentifier] ?? deviceIdentifier
     }
 
+    static var isIPhone17ProSeries: Bool {
+        deviceIdentifier == "iPhone18,1" || deviceIdentifier == "iPhone18,2"
+    }
+
+    static var isIPhone18ProSeries: Bool {
+        deviceIdentifier == "iPhone19,2" || deviceIdentifier == "iPhone19,3" || deviceIdentifier == "iPhone19,7"
+    }
+
+    static var isFlagship12GB: Bool {
+        isIPhone17ProSeries || isIPhone18ProSeries || physicalGB >= 11.0
+    }
+
+    static var chipName: String {
+        if isIPhone18ProSeries { return "A20 Pro" }
+        if isIPhone17ProSeries { return "A19 Pro" }
+        return metalName
+    }
+
+    struct InferenceProfile {
+        let batchSize: Int
+        let ubatchSize: Int
+        let maxGPUDecodeThreads: Int
+        let batchThreads: Int
+        let label: String
+    }
+
+    /// 针对 iPhone 17 Pro Max (A19 Pro / 12GB / 均热板) 等 12GB 旗舰机型优化 Metal 批处理与线程调度。
+    static var inferenceProfile: InferenceProfile {
+        if isIPhone17ProSeries || isIPhone18ProSeries {
+            return InferenceProfile(
+                batchSize: 1024,
+                ubatchSize: 512,
+                maxGPUDecodeThreads: 2,
+                batchThreads: 4,
+                label: "\(chipName) · 1024/512 · 2P/4B"
+            )
+        }
+        if physicalGB >= 11.0 {
+            return InferenceProfile(
+                batchSize: 1024,
+                ubatchSize: 512,
+                maxGPUDecodeThreads: 2,
+                batchThreads: 4,
+                label: "12GB+ · 1024/512"
+            )
+        }
+        return InferenceProfile(
+            batchSize: 512,
+            ubatchSize: 256,
+            maxGPUDecodeThreads: 4,
+            batchThreads: 4,
+            label: "Standard · 512/256"
+        )
+    }
+
     static var osVersion: String {
         ProcessInfo.processInfo.operatingSystemVersionString
     }

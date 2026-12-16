@@ -66,14 +66,14 @@ final class ModelDownloader: NSObject, URLSessionDownloadDelegate {
     static let shared = ModelDownloader()
 
     private(set) var states: [String: DownloadState] = [:]
-    private let sessionIdentifier = "com.peakllm.app.downloads"
+    private let sessionIdentifier = "com.hamizdev.CoreLLM.downloads"
     private var session: URLSession!
     private var foregroundSession: URLSession!
     private var taskKey: [Int: String] = [:]
     private var keyTask: [String: URLSessionDownloadTask] = [:]
     private var pausedKeys = Set<String>()
     private var backgroundCompletions: [() -> Void] = []
-    private let mapKey = "peakllm.download.taskmap.v2"
+    private let mapKey = "corellm.download.taskmap.v2"
 
     var knownSpecs: [String: DownloadSpec] {
         var result: [String: DownloadSpec] = [:]
@@ -102,7 +102,7 @@ final class ModelDownloader: NSObject, URLSessionDownloadDelegate {
         config.allowsCellularAccess = true
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
-        queue.name = "PeakLLM.download"
+        queue.name = "CoreLLM.download"
         session = URLSession(configuration: config, delegate: self, delegateQueue: queue)
 
         let fgConfig = URLSessionConfiguration.default
@@ -110,7 +110,7 @@ final class ModelDownloader: NSObject, URLSessionDownloadDelegate {
         fgConfig.timeoutIntervalForResource = 60 * 60 * 4
         let fgQueue = OperationQueue()
         fgQueue.maxConcurrentOperationCount = 1
-        fgQueue.name = "PeakLLM.download.foreground"
+        fgQueue.name = "CoreLLM.download.foreground"
         foregroundSession = URLSession(configuration: fgConfig, delegate: self, delegateQueue: fgQueue)
 
         restoreMapping()
@@ -155,7 +155,7 @@ final class ModelDownloader: NSObject, URLSessionDownloadDelegate {
         pausedKeys.remove(spec.key)
 
         var request = URLRequest(url: spec.url)
-        request.setValue("PeakLLM/1.0 (iPhone; iOS 27)", forHTTPHeaderField: "User-Agent")
+        request.setValue("CoreLLM/1.0 (iPhone; iOS 27)", forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 120
         let activeSession = foreground ? foregroundSession! : session!
         let task = activeSession.downloadTask(with: request)
@@ -282,7 +282,7 @@ final class ModelDownloader: NSObject, URLSessionDownloadDelegate {
                     ? max(5_000_000, spec.expectedBytes / 10)
                     : 1_048_576
                 if abs(actual - spec.expectedBytes) > tolerance {
-                    throw NSError(domain: "PeakLLM.download", code: 2,
+                    throw NSError(domain: "CoreLLM.download", code: 2,
                                   userInfo: [NSLocalizedDescriptionKey: "文件大小校验失败（\(actual) / 约 \(spec.expectedBytes)）"])
                 }
             }

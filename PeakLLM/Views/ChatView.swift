@@ -97,7 +97,7 @@ struct ChatView: View {
         HStack(spacing: 12) {
             BrandMark(size: 38)
             VStack(alignment: .leading, spacing: 3) {
-                Text("PeakLLM")
+                Text("CoreLLM")
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .foregroundStyle(Theme.textPrimary)
                 HStack(spacing: 6) {
@@ -1094,7 +1094,7 @@ private struct MessageRow: View, Equatable {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 7) {
                     BrandMark(size: 20)
-                    Text("PeakLLM")
+                    Text("CoreLLM")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Theme.textSecondary)
                     if message.isStreaming && message.content.isEmpty && message.reasoning.isEmpty {

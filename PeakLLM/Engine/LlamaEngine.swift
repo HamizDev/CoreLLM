@@ -8,6 +8,9 @@ struct LlamaLoadConfig {
     var flashAttention: Bool
     var gpuLayers: Int
     var threads: Int
+    var batchSize: Int = Hardware.inferenceProfile.batchSize
+    var ubatchSize: Int = Hardware.inferenceProfile.ubatchSize
+    var batchThreads: Int = Hardware.inferenceProfile.batchThreads
 }
 
 struct LlamaGenerationConfig {
@@ -89,7 +92,7 @@ private final class LoadProgressBox {
 }
 
 final class LlamaEngine: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "com.peakllm.llama", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "com.hamizdev.CoreLLM.llama", qos: .userInitiated)
     private let stateLock = NSLock()
 
     private var backendReady = false
@@ -102,6 +105,7 @@ final class LlamaEngine: @unchecked Sendable {
     private var cachedTokens: [llama_token] = []
     private var nPast: Int32 = 0
     private var contextSize: Int = 4096
+    private var activeBatchSize: Int = 512
     private var generationActive = false
     private var cancelRequested = false
     private var loadCancelRequested = false
@@ -175,75 +179,57 @@ final class LlamaEngine: @unchecked Sendable {
             var usedContext = config.contextSize
             var usedKV = config.kvType
             var usedFA = config.flashAttention
+            var usedBatch = min(max(256, config.batchSize), max(256, usedContext))
+            var usedUBatch = min(max(128, config.ubatchSize), usedBatch)
+            let decodeThreads: Int = (config.gpuLayers < 0)
+                ? max(1, min(config.threads, Hardware.inferenceProfile.maxGPUDecodeThreads))
+                : max(1, config.threads)
+            let batchThreads = max(decodeThreads, config.batchThreads)
             var newCtx: OpaquePointer?
 
-            func makeContext(contextSize: Int, kv: String, flash: Bool) -> OpaquePointer? {
+            func makeContext(contextSize: Int, kv: String, flash: Bool, batch: Int, ubatch: Int, rsSeq: UInt32 = 1, outputsMax: UInt32 = 1) -> OpaquePointer? {
                 var cp = llama_context_default_params()
                 cp.n_ctx = UInt32(contextSize)
-                cp.n_batch = 512
-                cp.n_ubatch = 256
+                cp.n_batch = UInt32(batch)
+                cp.n_ubatch = UInt32(ubatch)
                 cp.n_seq_max = 1
-                cp.n_rs_seq = 1
-                cp.n_outputs_max = 1
-                cp.n_threads = Int32(max(1, config.threads))
-                cp.n_threads_batch = Int32(max(1, config.threads))
+                cp.n_rs_seq = rsSeq
+                cp.n_outputs_max = outputsMax
+                cp.n_threads = Int32(decodeThreads)
+                cp.n_threads_batch = Int32(batchThreads)
                 cp.flash_attn_type = flash ? LLAMA_FLASH_ATTN_TYPE_ENABLED : LLAMA_FLASH_ATTN_TYPE_DISABLED
                 cp.type_k = Self.ggmlType(kv)
                 cp.type_v = Self.ggmlType(kv)
                 cp.offload_kqv = true
                 cp.op_offload = true
-                cp.no_perf = false
+                cp.no_perf = true
                 cp.swa_full = false
                 cp.kv_unified = true
                 cp.ctx_type = LLAMA_CONTEXT_TYPE_DEFAULT
                 return llama_init_from_model(loadedModel, cp)
             }
 
-            newCtx = makeContext(contextSize: usedContext, kv: usedKV, flash: usedFA)
+            newCtx = makeContext(contextSize: usedContext, kv: usedKV, flash: usedFA, batch: usedBatch, ubatch: usedUBatch)
+            if newCtx == nil && usedBatch > 512 {
+                EngineLog.shared.add("高批处理上下文初始化失败，回退到 batch=512/256")
+                usedBatch = 512
+                usedUBatch = 256
+                newCtx = makeContext(contextSize: usedContext, kv: usedKV, flash: usedFA, batch: usedBatch, ubatch: usedUBatch)
+            }
             if newCtx == nil {
                 EngineLog.shared.add("上下文初始化失败，重试：无 rollback 快照")
-                var cp = llama_context_default_params()
-                cp.n_ctx = UInt32(usedContext)
-                cp.n_batch = 512
-                cp.n_ubatch = 256
-                cp.n_seq_max = 1
-                cp.n_rs_seq = 0
-                cp.n_outputs_max = 0
-                cp.n_threads = Int32(max(1, config.threads))
-                cp.n_threads_batch = Int32(max(1, config.threads))
-                cp.flash_attn_type = usedFA ? LLAMA_FLASH_ATTN_TYPE_ENABLED : LLAMA_FLASH_ATTN_TYPE_DISABLED
-                cp.type_k = Self.ggmlType(usedKV)
-                cp.type_v = Self.ggmlType(usedKV)
-                cp.offload_kqv = true
-                cp.op_offload = true
-                cp.no_perf = false
-                cp.swa_full = false
-                cp.kv_unified = true
-                newCtx = llama_init_from_model(loadedModel, cp)
+                usedBatch = 512
+                usedUBatch = 256
+                newCtx = makeContext(contextSize: usedContext, kv: usedKV, flash: usedFA, batch: usedBatch, ubatch: usedUBatch, rsSeq: 0, outputsMax: 0)
             }
             if newCtx == nil {
                 EngineLog.shared.add("上下文初始化再次失败，回退到 4K / F16 / 关闭 FA")
                 usedContext = min(4096, usedContext)
                 usedKV = "f16"
                 usedFA = false
-                var cp = llama_context_default_params()
-                cp.n_ctx = UInt32(usedContext)
-                cp.n_batch = 512
-                cp.n_ubatch = 256
-                cp.n_seq_max = 1
-                cp.n_rs_seq = 0
-                cp.n_outputs_max = 0
-                cp.n_threads = Int32(max(1, config.threads))
-                cp.n_threads_batch = Int32(max(1, config.threads))
-                cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED
-                cp.type_k = GGML_TYPE_F16
-                cp.type_v = GGML_TYPE_F16
-                cp.offload_kqv = true
-                cp.op_offload = true
-                cp.no_perf = false
-                cp.swa_full = false
-                cp.kv_unified = true
-                newCtx = llama_init_from_model(loadedModel, cp)
+                usedBatch = 512
+                usedUBatch = 256
+                newCtx = makeContext(contextSize: usedContext, kv: usedKV, flash: usedFA, batch: usedBatch, ubatch: usedUBatch, rsSeq: 0, outputsMax: 0)
             }
 
             guard let newCtx else {
@@ -266,6 +252,7 @@ final class LlamaEngine: @unchecked Sendable {
             self.cachedTokens = []
             self.nPast = 0
             self.contextSize = usedContext
+            self.activeBatchSize = usedBatch
 
             llama_memory_clear(llama_get_memory(newCtx), true)
 
@@ -456,9 +443,10 @@ final class LlamaEngine: @unchecked Sendable {
 
                 if common < tokens.count {
                     var index = common
+                    let chunkSize = max(256, self.activeBatchSize)
                     while index < tokens.count {
                         if self.isCancelled() { throw LlamaError.cancelled }
-                        let end = min(index + 512, tokens.count)
+                        let end = min(index + chunkSize, tokens.count)
                         llama_batch_ext_clear(batch)
                         for position in index..<end {
                             let batchIndex = llama_batch_ext_add_token(batch, 0, tokens[position])
@@ -620,7 +608,7 @@ final class LlamaEngine: @unchecked Sendable {
                 guard maxNew > 0 else { throw LlamaError.contextOverflow(promptPositions, nCtx) }
 
                 var newNPast: llama_pos = 0
-                let evalResult = mtmd_helper_eval_chunks(mctx, ctx, chunks, 0, 0, 512, true, &newNPast)
+                let evalResult = mtmd_helper_eval_chunks(mctx, ctx, chunks, 0, 0, Int32(max(256, self.activeBatchSize)), true, &newNPast)
                 guard evalResult == 0 else { throw LlamaError.decodeFailed(evalResult) }
                 self.nPast = newNPast
 

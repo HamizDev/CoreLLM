@@ -361,7 +361,7 @@ enum IOSBuildChain {
         let scheme = value(after: "-scheme", in: args) ?? value(after: "-target", in: args)
         var spec = BuildSpec(projectDir: projectDir,
                              productName: scheme ?? (((cwd as NSString).lastPathComponent as NSString).deletingPathExtension),
-                             bundleID: "com.peakllm.app",
+                             bundleID: "com.hamizdev.CoreLLM",
                              configuration: configuration,
                              derivedData: derived)
         spec.verbose = !args.contains("-quiet")
@@ -451,12 +451,12 @@ enum IOSBuildChain {
 
     private static func sanitizeBundleID(_ raw: String) -> String {
         var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.isEmpty { value = "com.peakllm.app" }
-        value = value.replacingOccurrences(of: "$(PRODUCT_BUNDLE_IDENTIFIER)", with: "com.peakllm.app")
+        if value.isEmpty { value = "com.hamizdev.CoreLLM" }
+        value = value.replacingOccurrences(of: "$(PRODUCT_BUNDLE_IDENTIFIER)", with: "com.hamizdev.CoreLLM")
         value = value.replacingOccurrences(of: "$(PRODUCT_NAME:rfc1034identifier)", with: "app")
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")
         value = String(value.unicodeScalars.map { allowed.contains($0) ? Character($0) : "-" })
-        return value.contains(".") ? value : "com.peakllm.\(value)"
+        return value.contains(".") ? value : "com.hamizdev.\(value)"
     }
 
     private static func collectFiles(root: String, extensions: Set<String>) -> [String] {

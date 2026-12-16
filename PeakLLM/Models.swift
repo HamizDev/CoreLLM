@@ -383,8 +383,10 @@ enum ModelCatalog {
         let free = currentBudgetGB - model.estimatedLoadedGB
         if free < 0.25 { return min(requested, 2048) }
         if Hardware.physicalGB < 8 { return min(requested, 4096) }
-        if Hardware.physicalGB < 12 { return min(requested, 8192) }
-        if model.paramsB >= 8 { return min(requested, 8192) }
+        if Hardware.physicalGB < 11.0 { return min(requested, 8192) }
+        if model.paramsB >= 8 {
+            return free >= 1.1 ? min(requested, 16384) : min(requested, 8192)
+        }
         return min(requested, 16384)
     }
 
@@ -439,7 +441,7 @@ enum SystemPromptMode: String, Codable {
 }
 
 struct AppSettings: Codable, Equatable {
-    static let legacySystemPrompt = "你是 PeakLLM，一个完全运行在 iPhone 本地的助手。回答准确、直接、有条理；不确定时明确说明。默认使用简体中文。"
+    static let legacySystemPrompt = "你是 CoreLLM，一个完全运行在 iPhone 本地的助手。回答准确、直接、有条理；不确定时明确说明。默认使用简体中文。"
 
     var systemPrompt: String = AppSettings.legacySystemPrompt
     var systemPromptMode: String? = nil

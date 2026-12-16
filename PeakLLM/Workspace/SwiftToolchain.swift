@@ -23,7 +23,7 @@ enum OnDeviceSwift {
 
     private static let loadLock = NSLock()
     // swift-frontend 与 lld 均为进程级单例，不能并发重入：所有编译/链接调用串行执行。
-    private static let toolQueue = DispatchQueue(label: "com.peakllm.swift.toolchain")
+    private static let toolQueue = DispatchQueue(label: "com.hamizdev.CoreLLM.swift.toolchain")
     private static var loaded = false
     private static var frontendFn: ToolFn?
     private static var linkFn: ToolFn?

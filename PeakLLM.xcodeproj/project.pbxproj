@@ -144,7 +144,7 @@
 		4714FE11D5377D1D86129AD7 /* PeakToolchainBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeakToolchainBridge.swift; sourceTree = "<group>"; };
 		48E9881F74659D9C32CA8286 /* worse_query.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = worse_query.m; sourceTree = "<group>"; };
 		4FD36E5640CB7EA0D4A95C9D /* CloudEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudEngine.swift; sourceTree = "<group>"; };
-		51CC6FE71111657CDE423482 /* llama.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = llama.xcframework; path = "../Frameworks/build-apple/llama.xcframework"; sourceTree = "<group>"; };
+		51CC6FE71111657CDE423482 /* llama.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = llama.xcframework; path = "Frameworks/build-apple/llama.xcframework"; sourceTree = "<group>"; };
 		54509FD6F20733D43477F7A3 /* LICENSE-hotd0g */ = {isa = PBXFileReference; path = "LICENSE-hotd0g"; sourceTree = "<group>"; };
 		563ED97D6399D9D070044A94 /* AShellBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AShellBridge.swift; sourceTree = "<group>"; };
 		56F7DF439C8D5DC8D1C4CD66 /* SystemTelemetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemTelemetry.swift; sourceTree = "<group>"; };
@@ -634,8 +634,8 @@
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = "$(inherited) -L$(SRCROOT)/vendor/libssh -weak-lssh";
-				PRODUCT_BUNDLE_IDENTIFIER = com.peakllm.app;
-				PRODUCT_NAME = PeakLLMDev;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hamizdev.CoreLLM;
+				PRODUCT_NAME = CoreLLMDev;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
@@ -684,7 +684,7 @@
 				CODE_SIGN_IDENTITY = "";
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = YOURTEAMID;
+				DEVELOPMENT_TEAM = FP5BP9846H;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -752,7 +752,7 @@
 				CODE_SIGN_IDENTITY = "";
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = YOURTEAMID;
+				DEVELOPMENT_TEAM = FP5BP9846H;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -797,8 +797,8 @@
 				INFOPLIST_FILE = PeakLLM/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.peakllm.app;
-				PRODUCT_NAME = PeakLLM;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hamizdev.CoreLLM;
+				PRODUCT_NAME = CoreLLM;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;

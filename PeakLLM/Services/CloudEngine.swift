@@ -548,7 +548,7 @@ struct CloudSettings: Codable, Equatable {
 }
 
 private enum CloudKeychain {
-    private static let service = "com.peakllm.cloud"
+    private static let service = "com.hamizdev.CoreLLM.cloud"
     private static let account = "settings"
 
     static func load() -> Data? {
@@ -1149,7 +1149,7 @@ final class CloudEngine: @unchecked Sendable {
         request.httpMethod = "POST"
         request.timeoutInterval = stream ? 180 : 90
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("PeakLLM/1.0 (iPhone; iOS 27)", forHTTPHeaderField: "User-Agent")
+        request.setValue("CoreLLM/1.0 (iPhone; iOS 27)", forHTTPHeaderField: "User-Agent")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         return request
     }

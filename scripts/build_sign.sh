@@ -13,7 +13,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${SIGN_KEYCHAIN:?Set SIGN_KEYCHAIN to a keychain-db path}"
 : "${PROVISIONING_PROFILE:?Set PROVISIONING_PROFILE to a .mobileprovision path}"
 ENTITLEMENTS="${SIGN_ENTITLEMENTS:-$ROOT/scripts/entitlements.plist}"
-APP="$ROOT/build/Build/Products/Release-iphoneos/PeakLLM.app"
+APP="$ROOT/build/Build/Products/Release-iphoneos/CoreLLM.app"
 
 cd "$ROOT"
 if command -v xcodegen >/dev/null 2>&1; then xcodegen generate >/dev/null; fi

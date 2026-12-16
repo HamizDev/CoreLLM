@@ -158,7 +158,7 @@ struct DiagnosticsView: View {
 
     private var diagnosticText: String {
         var lines: [String] = []
-        lines.append("PeakLLM diagnostics")
+        lines.append("CoreLLM diagnostics")
         lines.append("device=\(Hardware.deviceIdentifier) iOS=\(Hardware.osVersion)")
         lines.append("physical=\(Hardware.formatGB(Hardware.physicalGB)) avail=\(Hardware.formatGB(Hardware.availableGB())) budget=\(Hardware.formatGB(Hardware.launchAvailableGB))")
         lines.append("metal=\(Hardware.metalName) workingSet=\(Hardware.formatGB(Double(Hardware.metalWorkingSet) / 1_000_000_000.0))")

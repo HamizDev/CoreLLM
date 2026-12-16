@@ -84,7 +84,7 @@ struct DebugView: View {
                            color: bridge.paired ? Theme.mint : Theme.textTertiary)
             }
 
-            Text("参考 BariStore：通过 Wi-Fi 发送 mDNS 可配对主机广播，在 系统设置 → 隐私与安全性 → 开发者模式 中出现「与 PeakLLM 配对」。点按后由设备发起 pair-setup（SRP-3072 + Ed25519 + ChaCha20-Poly1305），配对码在本机生成并保存 pairing.plist（兼容 SideStore / StikDebug 布局）。")
+            Text("参考 BariStore：通过 Wi-Fi 发送 mDNS 可配对主机广播，在 系统设置 → 隐私与安全性 → 开发者模式 中出现「与 CoreLLM 配对」。点按后由设备发起 pair-setup（SRP-3072 + Ed25519 + ChaCha20-Poly1305），配对码在本机生成并保存 pairing.plist（兼容 SideStore / StikDebug 布局）。")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.textSecondary)
                 .lineSpacing(2)
@@ -111,7 +111,7 @@ struct DebugView: View {
                 }
             }
             if !bridge.pairLocalNetworkOK && bridge.isPairing {
-                Text(L10n.t("未检测到本地网络广播发送：请到 系统设置 → 隐私与安全性 → 本地网络 中允许 PeakLLM，并确认已连接 Wi-Fi。"))
+                Text(L10n.t("未检测到本地网络广播发送：请到 系统设置 → 隐私与安全性 → 本地网络 中允许 CoreLLM，并确认已连接 Wi-Fi。"))
                     .font(.system(size: 10.5))
                     .foregroundStyle(Theme.amber)
             }
@@ -276,7 +276,7 @@ struct DebugView: View {
                 .foregroundStyle(Theme.textTertiary)
             prerequisiteRow(ok: bridge.wifiJoined, text: bridge.wifiJoined ? "Wi-Fi 已连接：\(bridge.wifiText)" : "Wi-Fi 未连接：配对广播只能通过 Wi-Fi 接口发送", required: true)
             prerequisiteRow(ok: bridge.loopbackOK, text: bridge.loopbackOK ? "回环 VPN 已通过 10.7.0.1 反射检测" : "回环 VPN 尚未连接（配对本身走 Wi-Fi，但配对后的本机调试需要回环 VPN）", required: false)
-            prerequisiteRow(ok: true, text: "系统已开启 开发者模式（设置 → 隐私与安全性 → 开发者模式），并允许 PeakLLM 使用「本地网络」", required: true)
+            prerequisiteRow(ok: true, text: "系统已开启 开发者模式（设置 → 隐私与安全性 → 开发者模式），并允许 CoreLLM 使用「本地网络」", required: true)
         }
         .padding(11)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -312,7 +312,7 @@ struct DebugView: View {
                            text: bridge.loopbackOK ? "回环正常" : "未连接",
                            color: bridge.loopbackOK ? Theme.mint : Theme.amber)
             }
-            Text("iOS 沙盒禁止 App 直接访问设备自身的开发者服务。参考 BariStore：用回环 VPN 把发往 10.7.0.1 的连接反射回本机，即可访问 RemotePairing / RSD 服务。当前推荐直接使用 LocalDevVPN：打开并连接后，在下方点「检测回环 VPN」即可；也支持 Clash Mi（导入 loopback.yaml）/ Karing 等。PeakLLM 不创建 VPN 扩展（需要 Network Extension 权限），而是检测并引导使用这些回环 VPN。")
+            Text("iOS 沙盒禁止 App 直接访问设备自身的开发者服务。参考 BariStore：用回环 VPN 把发往 10.7.0.1 的连接反射回本机，即可访问 RemotePairing / RSD 服务。当前推荐直接使用 LocalDevVPN：打开并连接后，在下方点「检测回环 VPN」即可；也支持 Clash Mi（导入 loopback.yaml）/ Karing 等。CoreLLM 不创建 VPN 扩展（需要 Network Extension 权限），而是检测并引导使用这些回环 VPN。")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.textSecondary)
                 .lineSpacing(2)
@@ -504,8 +504,8 @@ struct DebugView: View {
                     .foregroundStyle(Theme.textPrimary)
             }
             workflowRow(1, "连接 Wi-Fi；打开 LocalDevVPN 并连接（或在 Clash Mi 中添加回环配置 tun.loopback-address: 10.7.0.1 后连接）。")
-            workflowRow(2, "在 设置 → 隐私与安全性 → 开发者模式 打开开发者模式（首次配对广播后会出现「与 PeakLLM 配对」）。")
-            workflowRow(3, "回到本页点「开始本机配对」→ 切到系统设置点按「与 PeakLLM 配对」→ 输入通知/剪贴板中的 6 位配对码。配对期间 PiP 画中画保持后台运行。")
+            workflowRow(2, "在 设置 → 隐私与安全性 → 开发者模式 打开开发者模式（首次配对广播后会出现「与 CoreLLM 配对」）。")
+            workflowRow(3, "回到本页点「开始本机配对」→ 切到系统设置点按「与 CoreLLM 配对」→ 输入通知/剪贴板中的 6 位配对码。配对期间 PiP 画中画保持后台运行。")
             workflowRow(4, "回到本页点「检测回环 VPN」确认状态为通过。")
             workflowRow(5, "打开 设置 → 后台运行（画中画悬浮窗）开关，让本地模型推理 / 云端请求 / Agent 在后台继续运行。")
             workflowRow(6, "在 工作区 → 终端 或 SSH 中运行 xcrun devicectl / peakdebug 命令调试本机 App，或让 Agent 调用这些命令。")

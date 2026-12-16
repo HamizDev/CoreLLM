@@ -17,7 +17,7 @@ struct SystemModelHelpView: View {
                         2. 保持 WiFi 与电源，等待“正在下载支持 Apple 智能的模型”完成。
                         3. 设置 → 通用 → 语言与地区：使用受支持的语言/地区（通常为 English (US) / United States）。
                         4. 设置 → Siri 与搜索：Siri 语言设为同一受支持语言。
-                        5. 重启 iPhone，回到 PeakLLM → 模型页，点 Apple 系统模型卡片上的刷新按钮。
+                        5. 重启 iPhone，回到 CoreLLM → 模型页，点 Apple 系统模型卡片上的刷新按钮。
                         6. 状态变为“可用”后，打开右侧开关即可在对话中使用。
                         """)
                         section("为什么现在显示不可用", icon: "exclamationmark.triangle", text: "App 读取到的是 SystemLanguageModel.default.availability = unavailable(.deviceNotEligible)。这是 iOS 根据设备型号、系统区域、语言和账号资格做出的判定，不是 App 的开关或证书问题，App 无法绕过。中国大陆等未开放 Apple 智能的地区会直接返回该状态。")

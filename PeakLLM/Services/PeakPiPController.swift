@@ -360,7 +360,7 @@ final class PeakPiPController: NSObject, AVPictureInPictureControllerDelegate, A
                  x: 86, top: 138, centered: true)
 
         if mode == .pairing {
-            drawText(L10n.t("PeakLLM 配对"), fontName: "PingFangSC-Semibold", size: 40, color: cgColor(0.92, 0.96, 0.97),
+            drawText(L10n.t("CoreLLM 配对"), fontName: "PingFangSC-Semibold", size: 40, color: cgColor(0.92, 0.96, 0.97),
                      x: 152, top: 102)
             drawText(L10n.t("本机配对中 · 后台保持运行"), fontName: "PingFangSC-Medium", size: 22,
                      color: cgColor(0.62, 0.74, 0.77), x: 154, top: 142)
@@ -418,7 +418,7 @@ final class PeakPiPController: NSObject, AVPictureInPictureControllerDelegate, A
                 drawText(subtitle, fontName: "PingFangSC-Regular", size: 17,
                          color: cgColor(0.58, 0.68, 0.72), x: 112, top: 292, compress: true)
                 let dots = String(repeating: "·", count: max(1, Int(time * 2) % 4))
-                drawText(L10n.t("正在广播「与 PeakLLM 配对」") + " \(dots)", fontName: "PingFangSC-Regular", size: 15,
+                drawText(L10n.t("正在广播「与 CoreLLM 配对」") + " \(dots)", fontName: "PingFangSC-Regular", size: 15,
                          color: cgColor(0.36, 0.86, 0.80, 0.85), x: 112, top: 316, compress: true)
             }
 
@@ -434,7 +434,7 @@ final class PeakPiPController: NSObject, AVPictureInPictureControllerDelegate, A
             ctx.setFillColor(cgColor(0.36, 0.94, 0.85, 0.9))
             ctx.fillPath()
         } else {
-            drawText("PeakLLM", fontName: "HelveticaNeue-Bold", size: 46, color: cgColor(0.92, 0.96, 0.97),
+            drawText("CoreLLM", fontName: "HelveticaNeue-Bold", size: 46, color: cgColor(0.92, 0.96, 0.97),
                      x: 152, top: 106)
             drawText(L10n.t("模型运行中 · 后台执行"), fontName: "PingFangSC-Medium", size: 24,
                      color: cgColor(0.62, 0.74, 0.77), x: 154, top: 148)
@@ -539,7 +539,7 @@ final class PeakPiPController: NSObject, AVPictureInPictureControllerDelegate, A
 
     private func beginBackgroundFallback() {
         guard fallbackTask == .invalid, isActive else { return }
-        fallbackTask = UIApplication.shared.beginBackgroundTask(withName: "PeakLLM.BackgroundRun") { [weak self] in
+        fallbackTask = UIApplication.shared.beginBackgroundTask(withName: "CoreLLM.BackgroundRun") { [weak self] in
             Task { @MainActor in
                 self?.endBackgroundFallback()
             }

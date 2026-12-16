@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PeakLLM on-device debugging bridge.
+"""CoreLLM on-device debugging bridge.
 
 Uses the MIT-licensed BariStore Python modules (bundled in Resources/bari_py)
 running in the embedded a-Shell Python:
@@ -64,7 +64,7 @@ def cmd_pair(args):
     from baristore import state
     from baristore.pairing import announcer as announcer_mod, flow, netinfo, ways
 
-    name = args.name or "PeakLLM"
+    name = args.name or "CoreLLM"
     status_path = args.status
     cancel_path = args.cancel
     wait_seconds = max(30.0, float(args.wait))
@@ -161,12 +161,12 @@ def cmd_pair(args):
         with lock:
             status["local_network"] = bool(sent_any)
         if waited > flow.LOCAL_NETWORK_WAIT and not sent_any and ann.state in ("announcing", "connected", "code"):
-            failed_reason = ("无法发送本地网络配对广播：请到 系统设置 → 隐私与安全性 → 本地网络 中允许 PeakLLM，"
+            failed_reason = ("无法发送本地网络配对广播：请到 系统设置 → 隐私与安全性 → 本地网络 中允许 CoreLLM，"
                              "并确认已连接 Wi-Fi 后重试")
             break
         if waited > wait_seconds:
             failed_reason = ("等待设备连接超时（%d 秒）：请确认已连接 Wi-Fi，并前往 设置 → 隐私与安全性 → 开发者模式，"
-                             "点按「与 PeakLLM 配对」" % int(wait_seconds))
+                             "点按「与 CoreLLM 配对」" % int(wait_seconds))
             break
         if ann.state == "failed":
             failed_reason = ann.error or "配对失败"
@@ -205,7 +205,7 @@ def cmd_pair(args):
         os.makedirs(exports, exist_ok=True)
         state.write_private(os.path.join(exports, "pairing.plist"), record.remote_only_xml())
         docs = os.path.dirname(state.home())
-        peak_dir = os.path.join(docs, "PeakLLM")
+        peak_dir = os.path.join(docs, "CoreLLM")
         os.makedirs(peak_dir, exist_ok=True)
         state.write_private(os.path.join(peak_dir, "pairing.plist"), record.to_xml())
     except OSError as exc:
@@ -248,7 +248,7 @@ def cmd_pairinfo(args):
         print(json.dumps(data, ensure_ascii=False))
         return 0
     if not data.get("paired"):
-        print("尚未配对。请回到 PeakLLM 的「调试」页面开始本机配对。")
+        print("尚未配对。请回到 CoreLLM 的「调试」页面开始本机配对。")
         return 0
     peer = data.get("peer") or {}
     print("已配对设备：%s（%s）" % (peer.get("name") or "iOS 设备", peer.get("model") or "?"))
@@ -265,7 +265,7 @@ def cmd_deletepair(args):
     removed = []
     for path in (flow.record_path(),
                  os.path.join(state.exports(), "pairing.plist"),
-                 os.path.join(os.path.dirname(state.home()), "PeakLLM", "pairing.plist"),
+                 os.path.join(os.path.dirname(state.home()), "CoreLLM", "pairing.plist"),
                  os.path.join(state.home(), "peak-pair-status.json"),
                  os.path.join(state.home(), "device-port")):
         try:
@@ -352,7 +352,7 @@ def _open_session(progress=None):
     services = _services
     record = flow.load_record()
     if record is None:
-        raise RuntimeError("尚未配对：请先在 PeakLLM「调试」页面开始本机配对")
+        raise RuntimeError("尚未配对：请先在 CoreLLM「调试」页面开始本机配对")
     why = session.route()
     if why:
         raise RuntimeError(why)
@@ -368,7 +368,7 @@ def _lockdown_values(session_obj, keys):
         try:
             for key in keys:
                 try:
-                    reply = sc.request({"Label": "PeakLLM", "Request": "GetValue", "Key": key})
+                    reply = sc.request({"Label": "CoreLLM", "Request": "GetValue", "Key": key})
                     if "Value" in reply:
                         values[key] = reply["Value"]
                 except Exception:
@@ -429,7 +429,7 @@ def cmd_devices(args):
     print("  Wi-Fi: %s" % (("%s (%s)" % (wifi.get("addr"), wifi.get("iface"))) if data.get("wifi_joined") else "not connected"))
     print("  Loopback VPN: %s" % ("connected" if data.get("loopback") else "not connected"))
     if not summary.get("paired"):
-        print("  (not paired; run pairing from PeakLLM Debug tab)")
+        print("  (not paired; run pairing from CoreLLM Debug tab)")
         return 0
     peer = summary.get("peer") or {}
     print("  %s (%s)  paired  udid=%s" % (peer.get("name") or "iOS Device", peer.get("model") or "?", peer.get("udid") or "-"))
@@ -594,7 +594,7 @@ def cmd_doctor(args):
     data = collect_status()
     wifi = data.get("wifi") or {}
     vpn = data.get("vpn") or {}
-    print("PeakLLM on-device debug checks")
+    print("CoreLLM on-device debug checks")
     print("  Python: %s; cryptography %s" % (sys.version.split()[0], _safe_version("cryptography")))
     print("  Wi-Fi: %s" % (("%s on %s" % (wifi.get("addr"), wifi.get("iface"))) if data.get("wifi_joined") else "not joined"))
     print("  VPN tunnel: %s" % (("%s %s" % (vpn.get("iface"), vpn.get("addr"))) if vpn else "none"))
@@ -602,7 +602,7 @@ def cmd_doctor(args):
     print("  Connection: %s" % ("Wi-Fi + loopback VPN ready" if data.get("route") == "ok" else data.get("route")))
     summary = pairing_summary()
     if not summary.get("paired"):
-        print("  Pairing: none yet (use PeakLLM Debug tab → 开始本机配对)")
+        print("  Pairing: none yet (use CoreLLM Debug tab → 开始本机配对)")
         return 0
     peer = summary.get("peer") or {}
     print("  Pairing: %s (%s), udid %s" % (peer.get("name") or "iOS device", peer.get("model") or "?", (peer.get("udid") or "-")[:12]))
@@ -634,7 +634,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command")
 
     p = sub.add_parser("pair")
-    p.add_argument("--name", default="PeakLLM")
+    p.add_argument("--name", default="CoreLLM")
     p.add_argument("--status", default="/tmp/peak-pair-status.json")
     p.add_argument("--cancel", default="/tmp/peak-pair-cancel")
     p.add_argument("--wait", type=float, default=300.0)

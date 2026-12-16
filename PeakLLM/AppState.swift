@@ -42,7 +42,7 @@ final class AppState {
     let workspaceAgent = WorkspaceAgent()
     let chatAgent = WorkspaceAgent()
     var chatAgentMode = true
-    var injectedContext: String = UserDefaults.standard.string(forKey: "peakllm.context.injection.v1") ?? ""
+    var injectedContext: String = UserDefaults.standard.string(forKey: "corellm.context.injection.v1") ?? ""
     private var chatAgentAnswerConsumed = true
     private var chatAgentConversationID: UUID?
     private var chatAgentLiveMessageID: UUID?
@@ -59,7 +59,7 @@ final class AppState {
     /// 内置查看器弹窗请求（文件管理器 / 模型 viewer 工具 / 交付文件卡片共用）。
     var viewerRequest: ViewerRequest?
     private var currentConversationCreatedAt = Date()
-    private let currentConversationKey = "peakllm.currentConversation.v1"
+    private let currentConversationKey = "corellm.currentConversation.v1"
 
     private let engine = LlamaEngine()
     private let systemEngine = SystemModelEngine()
@@ -68,12 +68,16 @@ final class AppState {
     private var streamRaw = ""
     private var streamSplitDone = false
     private var streamStarted = Date()
+    private var streamPendingBuffer = ""
+    private var streamPendingIndex: Int?
+    private var streamFlushScheduled = false
+    private var streamFirstFlushed = false
     private var systemSessionDirty = true
     private var generationToken = UUID()
 
-    private let settingsKey = "peakllm.settings.v1"
-    private let messagesKey = "peakllm.messages.v1"
-    private let loadingFlagKey = "peakllm.loadingFlag"
+    private let settingsKey = "corellm.settings.v1"
+    private let messagesKey = "corellm.messages.v1"
+    private let loadingFlagKey = "corellm.loadingFlag"
 
     init() {
         terminalSession = TerminalSession(workspace: workspace, skills: skills)
@@ -108,7 +112,7 @@ final class AppState {
             }
         }
         loadModelDownloaderNotifications()
-        EngineLog.shared.add("PeakLLM 启动 · \(Hardware.deviceIdentifier) · iOS \(Hardware.osVersion) · 物理内存 \(Hardware.formatGB(Hardware.physicalGB)) · 可用 \(Hardware.formatGB(Hardware.availableGB()))")
+        EngineLog.shared.add("CoreLLM 启动 · \(Hardware.marketingName) (\(Hardware.deviceIdentifier)) · \(Hardware.inferenceProfile.label) · iOS \(Hardware.osVersion) · 物理内存 \(Hardware.formatGB(Hardware.physicalGB)) · 可用 \(Hardware.formatGB(Hardware.availableGB()))")
 
         let options = LaunchOptions()
         if let tab = options.tab { selectedTab = tab }
@@ -925,7 +929,7 @@ final class AppState {
 
     func setInjectedContext(_ text: String) {
         injectedContext = String(text.prefix(40_000))
-        UserDefaults.standard.set(injectedContext, forKey: "peakllm.context.injection.v1")
+        UserDefaults.standard.set(injectedContext, forKey: "corellm.context.injection.v1")
         if settings.useSystemModel {
             systemEngine.reset(systemPrompt: effectiveSystemPromptWithContext)
             systemSessionDirty = false
@@ -1575,6 +1579,7 @@ final class AppState {
         webSearching = false
         isGenerating = false
         generationToken = UUID()
+        flushPendingStream()
         UIApplication.shared.isIdleTimerDisabled = false
         if let index = messages.indices.last, messages[index].isStreaming {
             messages[index].isStreaming = false
@@ -1727,6 +1732,10 @@ final class AppState {
         let index = messages.count - 1
         streamRaw = ""
         streamSplitDone = false
+        streamPendingBuffer = ""
+        streamPendingIndex = index
+        streamFlushScheduled = false
+        streamFirstFlushed = false
         streamStarted = Date()
         isGenerating = true
         UIApplication.shared.isIdleTimerDisabled = settings.keepScreenAwake
@@ -1743,11 +1752,12 @@ final class AppState {
         let onToken: (String) -> Void = { [weak self] piece in
             DispatchQueue.main.async {
                 guard let self, self.generationToken == token else { return }
-                self.applyPiece(piece, at: index)
+                self.enqueueStreamPiece(piece, at: index, token: token)
             }
         }
         let onComplete: (Result<LlamaRunResult, Error>) -> Void = { [weak self] result in
             guard let self, self.generationToken == token else { return }
+            self.flushPendingStream()
             self.finishGeneration(result, index: index)
         }
 
@@ -1989,12 +1999,48 @@ final class AppState {
         }
     }
 
+    private func enqueueStreamPiece(_ piece: String, at index: Int, token: UUID) {
+        streamPendingIndex = index
+        streamPendingBuffer += piece
+        if !streamFirstFlushed {
+            streamFirstFlushed = true
+            flushPendingStream()
+            return
+        }
+        guard !streamFlushScheduled else { return }
+        streamFlushScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.030) { [weak self] in
+            guard let self else { return }
+            self.streamFlushScheduled = false
+            guard self.generationToken == token else {
+                self.streamPendingBuffer = ""
+                return
+            }
+            self.flushPendingStream()
+        }
+    }
+
+    private func flushPendingStream() {
+        guard !streamPendingBuffer.isEmpty, let index = streamPendingIndex else { return }
+        let chunk = streamPendingBuffer
+        streamPendingBuffer = ""
+        applyPiece(chunk, at: index)
+    }
+
     private func applyPiece(_ piece: String, at index: Int) {
         guard index < messages.count else { return }
         if !settings.thinking {
             messages[index].content += piece
             if messages[index].content.hasPrefix("\n</think>") {
                 messages[index].content.removeFirst("\n</think>".count)
+            }
+            return
+        }
+        if streamSplitDone {
+            if messages[index].content.isEmpty && piece.hasPrefix("\n") {
+                messages[index].content += String(piece.dropFirst())
+            } else {
+                messages[index].content += piece
             }
             return
         }
@@ -2008,6 +2054,7 @@ final class AppState {
             messages[index].reasoning = reasoning
             messages[index].content = content
             streamSplitDone = true
+            streamRaw = ""
         } else {
             var reasoning = streamRaw
             if reasoning.hasPrefix("<think>") { reasoning.removeFirst("<think>".count) }
@@ -2489,13 +2536,35 @@ final class AppState {
                 }
             }
         }
+        NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                self?.handleMemoryWarning()
+            }
+        }
+        NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                self?.handleThermalStateChange()
+            }
+        }
     }
 
     func handleMemoryWarning() {
-        EngineLog.shared.add("收到系统内存警告 · 可用 \(Hardware.formatGB(Hardware.availableGB()))")
+        let avail = Hardware.availableGB()
+        EngineLog.shared.add("收到系统内存警告 · 可用 \(Hardware.formatGB(avail))")
         if isGenerating {
             stop()
             banner = "内存告警：已停止生成"
+        } else if engine.isLoaded && avail < 0.6 {
+            engine.clearContext()
+            banner = "内存偏紧：已清理空闲上下文缓存"
+        }
+    }
+
+    private func handleThermalStateChange() {
+        let state = Hardware.thermalState
+        EngineLog.shared.add("机身热状态变化：\(Hardware.thermalText)")
+        if isGenerating && (state == .serious || state == .critical) {
+            banner = state == .critical ? "机身过热，建议暂停推理降温" : "机身偏热，正在维持 Metal 推理"
         }
     }
 

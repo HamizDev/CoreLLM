@@ -27,12 +27,12 @@ struct PeakLaunchAnimationView: View {
             ZStack {
                 (colorScheme == .dark ? Color.black : Color.white).ignoresSafeArea()
                 ZStack {
-                    Text("PeakLLM")
+                    Text("CoreLLM")
                         .font(titleFont)
                         .foregroundStyle(glow)
                         .blur(radius: 26)
                         .opacity(0.28 + 0.42 * wave)
-                    Text("PeakLLM")
+                    Text("CoreLLM")
                         .font(titleFont)
                         .foregroundStyle(
                             LinearGradient(
@@ -42,7 +42,7 @@ struct PeakLaunchAnimationView: View {
                             )
                         )
                         .shadow(color: glow.opacity(0.35 + 0.45 * wave), radius: 12 + 10 * wave)
-                    Text("PeakLLM")
+                    Text("CoreLLM")
                         .font(titleFont)
                         .foregroundStyle(Color.white.opacity(colorScheme == .dark ? 0.08 + 0.14 * wave : 0))
                         .blur(radius: 0.8)

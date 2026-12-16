@@ -26,7 +26,7 @@ final class ResumeDownloader: NSObject, URLSessionDataDelegate, @unchecked Senda
         lock.lock()
         if active {
             lock.unlock()
-            completion(.failure(NSError(domain: "PeakLLM.resume", code: 1,
+            completion(.failure(NSError(domain: "CoreLLM.resume", code: 1,
                                         userInfo: [NSLocalizedDescriptionKey: "已有续传任务"])))
             return
         }
@@ -36,7 +36,7 @@ final class ResumeDownloader: NSObject, URLSessionDataDelegate, @unchecked Senda
         let destination = ModelStore.url(for: model)
         guard FileManager.default.fileExists(atPath: destination.path) else {
             active = false
-            completion(.failure(NSError(domain: "PeakLLM.resume", code: 2,
+            completion(.failure(NSError(domain: "CoreLLM.resume", code: 2,
                                         userInfo: [NSLocalizedDescriptionKey: "本地分片不存在"])))
             return
         }
@@ -59,14 +59,14 @@ final class ResumeDownloader: NSObject, URLSessionDataDelegate, @unchecked Senda
 
             var request = URLRequest(url: url)
             request.setValue("bytes=\(size)-", forHTTPHeaderField: "Range")
-            request.setValue("PeakLLM/1.0 (iPhone; iOS 27)", forHTTPHeaderField: "User-Agent")
+            request.setValue("CoreLLM/1.0 (iPhone; iOS 27)", forHTTPHeaderField: "User-Agent")
             request.timeoutInterval = 120
             let config = URLSessionConfiguration.default
             config.timeoutIntervalForRequest = 120
             config.timeoutIntervalForResource = 60 * 60
             let queue = OperationQueue()
             queue.maxConcurrentOperationCount = 1
-            queue.name = "PeakLLM.resume"
+            queue.name = "CoreLLM.resume"
             let session = URLSession(configuration: config, delegate: self, delegateQueue: queue)
             self.session = session
             let task = session.dataTask(with: request)
@@ -88,13 +88,13 @@ final class ResumeDownloader: NSObject, URLSessionDataDelegate, @unchecked Senda
         if let http = response as? HTTPURLResponse {
             if http.statusCode == 200 {
                 completionHandler(.cancel)
-                finish(.failure(NSError(domain: "PeakLLM.resume", code: 3,
+                finish(.failure(NSError(domain: "CoreLLM.resume", code: 3,
                                         userInfo: [NSLocalizedDescriptionKey: "服务器不支持 Range（返回 200）"])))
                 return
             }
             guard http.statusCode == 206 else {
                 completionHandler(.cancel)
-                finish(.failure(NSError(domain: "PeakLLM.resume", code: http.statusCode,
+                finish(.failure(NSError(domain: "CoreLLM.resume", code: http.statusCode,
                                         userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode)"])))
                 return
             }
@@ -144,7 +144,7 @@ final class ResumeDownloader: NSObject, URLSessionDataDelegate, @unchecked Senda
         switch result {
         case .success(let size):
             if let model, size < model.bytes - 1_048_576 {
-                completionHandler?(.failure(NSError(domain: "PeakLLM.resume", code: 4,
+                completionHandler?(.failure(NSError(domain: "CoreLLM.resume", code: 4,
                                                     userInfo: [NSLocalizedDescriptionKey: "续传后大小不完整：\(size) / \(model.bytes)"])))
             } else {
                 completionHandler?(.success(size))

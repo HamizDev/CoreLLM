@@ -69,7 +69,7 @@ build_variant() {
       rsync -a "$ASHELL_RUNTIME/Frameworks/" "$app/Frameworks/"
       if [[ -d "$ASHELL_RUNTIME/root" ]]; then
         rsync -a --exclude 'PrivacyInfo.xcprivacy' --exclude 'Info.plist' \
-          --exclude 'PeakLLM*' --exclude '_CodeSignature' --exclude 'localCertificate*' \
+          --exclude 'PeakLLM*' --exclude 'CoreLLM*' --exclude '_CodeSignature' --exclude 'localCertificate*' \
           "$ASHELL_RUNTIME/root/" "$app/"
       fi
     fi
@@ -106,7 +106,7 @@ build_variant() {
     strip_signature_and_profile "$app"
   fi
 
-  local out="$DIST/PeakLLM-$variant.ipa"
+  local out="$DIST/CoreLLM-$variant.ipa"
   package_unsigned_ipa "$app" "$out"
   echo "    IPA: $out"
   echo "    APP: $app"
@@ -120,7 +120,19 @@ build_variant() {
   fi
 }
 
-build_variant public Release PeakLLM
-build_variant developer ReleaseDev PeakLLMDev
-
-ls -lh "$DIST/PeakLLM-public.ipa" "$DIST/PeakLLM-developer.ipa"
+TARGET_VARIANT="${1:-all}"
+case "$TARGET_VARIANT" in
+  public)
+    build_variant public Release CoreLLM
+    ls -lh "$DIST/CoreLLM-public.ipa"
+    ;;
+  developer)
+    build_variant developer ReleaseDev CoreLLMDev
+    ls -lh "$DIST/CoreLLM-developer.ipa"
+    ;;
+  all|*)
+    build_variant public Release CoreLLM
+    build_variant developer ReleaseDev CoreLLMDev
+    ls -lh "$DIST/CoreLLM-public.ipa" "$DIST/CoreLLM-developer.ipa"
+    ;;
+esac

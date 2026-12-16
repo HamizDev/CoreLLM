@@ -11,7 +11,7 @@
 		<string>zh-Hant</string>
 	</array>
 	<key>CFBundleDisplayName</key>
-	<string>$(PRODUCT_NAME)</string>
+	<string>CoreLLM</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -68,7 +68,7 @@
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>PeakLLM · on-device inference</string>
+	<string>CoreLLM · on-device inference</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>选择图片发送给本地视觉模型进行分析。图片不会上传到任何服务器。</string>
 	<key>NSLocalNetworkUsageDescription</key>

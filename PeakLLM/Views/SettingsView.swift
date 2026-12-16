@@ -546,7 +546,7 @@ struct SettingsView: View {
         SettingsCard(title: "关于", icon: "info.circle") {
             VStack(alignment: .leading, spacing: 7) {
                 HStack {
-                    Text("PeakLLM").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textPrimary)
+                    Text("CoreLLM").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textPrimary)
                     Spacer()
                     Text("1.0 · llama.cpp b13171").font(.system(size: 9, design: .monospaced)).foregroundStyle(Theme.textTertiary)
                 }

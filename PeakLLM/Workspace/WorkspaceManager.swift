@@ -117,15 +117,15 @@ enum WorkspaceError: LocalizedError {
 @MainActor
 @Observable
 final class WorkspaceManager {
-    static let groupID = "group.com.peakllm.app.01"
+    static let groupID = "group.com.hamizdev.CoreLLM.01"
     private static let groupIDs = [
         groupID,
-        "group.com.peakllm.app.04",
-        "group.com.peakllm.app.02",
-        "group.com.peakllm.app.05",
-        "group.com.peakllm.app.03"
+        "group.com.hamizdev.CoreLLM.04",
+        "group.com.hamizdev.CoreLLM.02",
+        "group.com.hamizdev.CoreLLM.05",
+        "group.com.hamizdev.CoreLLM.03"
     ]
-    private let tierKey = "peakllm.workspace.tier"
+    private let tierKey = "corellm.workspace.tier"
 
     var tier: WorkspaceTier {
         didSet {

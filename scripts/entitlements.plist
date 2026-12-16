@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>application-identifier</key>
-	<string>YOURTEAMID.com.peakllm.app</string>
+	<string>FP5BP9846H.com.hamizdev.CoreLLM</string>
 	<key>aps-environment</key>
 	<string>production</string>
 	<key>com.apple.developer.ClassKit-environment</key>
@@ -93,18 +93,18 @@
 	</array>
 	<key>com.apple.developer.pass-type-identifiers</key>
 	<array>
-		<string>YOURTEAMID.*</string>
+		<string>FP5BP9846H.*</string>
 	</array>
 	<key>com.apple.developer.push-to-talk</key>
 	<true/>
 	<key>com.apple.developer.siri</key>
 	<true/>
 	<key>com.apple.developer.team-identifier</key>
-	<string>YOURTEAMID</string>
+	<string>FP5BP9846H</string>
 	<key>com.apple.developer.ubiquity-container-identifiers</key>
 	<array/>
 	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
-	<string>YOURTEAMID.*</string>
+	<string>FP5BP9846H.*</string>
 	<key>com.apple.developer.usernotifications.communication</key>
 	<true/>
 	<key>com.apple.developer.usernotifications.time-sensitive</key>
@@ -115,11 +115,11 @@
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.peakllm.app.04</string>
-		<string>group.com.peakllm.app.01</string>
-		<string>group.com.peakllm.app.02</string>
-		<string>group.com.peakllm.app.05</string>
-		<string>group.com.peakllm.app.03</string>
+		<string>group.com.hamizdev.CoreLLM.04</string>
+		<string>group.com.hamizdev.CoreLLM.01</string>
+		<string>group.com.hamizdev.CoreLLM.02</string>
+		<string>group.com.hamizdev.CoreLLM.05</string>
+		<string>group.com.hamizdev.CoreLLM.03</string>
 	</array>
 	<key>get-task-allow</key>
 	<false/>
@@ -127,7 +127,7 @@
 	<true/>
 	<key>keychain-access-groups</key>
 	<array>
-		<string>YOURTEAMID.*</string>
+		<string>FP5BP9846H.*</string>
 		<string>com.apple.token</string>
 	</array>
 </dict>

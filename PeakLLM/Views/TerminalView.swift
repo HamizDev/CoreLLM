@@ -116,7 +116,7 @@ struct TerminalView: View {
 
     private var welcome: String {
         """
-        PeakLLM Terminal
+        CoreLLM Terminal
         in-process · no fork · iOS sandbox aware
         tier: \(app.workspace.tier.title) · roots: \(app.workspace.roots.count)
         输入 help 查看命令，sbxhelp 查看沙盒扩展命令。

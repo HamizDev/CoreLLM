@@ -184,7 +184,7 @@ final class DebugBridge {
         actionMessage = nil
         PairingGuard.requestNotificationPermission()
         PeakPiPController.shared.startForPairing(detail: "本机配对中 · 请前往 设置 › 开发者模式")
-        let args = ["pair", "--name", "PeakLLM", "--status", statusPath, "--cancel", cancelPath, "--wait", "300"]
+        let args = ["pair", "--name", "CoreLLM", "--status", statusPath, "--cancel", cancelPath, "--wait", "300"]
         let command = pythonCommand(args)
         EngineLog.shared.add("PAIR start")
         pairRunTask = Task { @MainActor [weak self] in
@@ -379,8 +379,8 @@ enum PairingGuard {
 
     static func notifyPairCode(_ code: String) {
         let content = UNMutableNotificationContent()
-        content.title = "PeakLLM 本机配对码"
-        content.body = "前往 设置 → 隐私与安全性 → 开发者模式 →「与 PeakLLM 配对」，输入配对码：\(code)（已复制到剪贴板）"
+        content.title = "CoreLLM 本机配对码"
+        content.body = "前往 设置 → 隐私与安全性 → 开发者模式 →「与 CoreLLM 配对」，输入配对码：\(code)（已复制到剪贴板）"
         content.sound = .default
         let request = UNNotificationRequest(identifier: "peakllm-pair-code", content: content, trigger: nil)
         let center = UNUserNotificationCenter.current()
