@@ -35,17 +35,6 @@ struct RootView: View {
                 #endif
             }
             .tint(Theme.mint)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button {
-                        Keyboard.dismiss()
-                    } label: {
-                        Label("收起键盘", systemImage: "keyboard.chevron.compact.down")
-                    }
-                }
-            }
-            .keyboardDismissOverlay(enabled: app.selectedTab != 0)
 
             if let banner = app.banner {
                 Text(L10n.t(banner))

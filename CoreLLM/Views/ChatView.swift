@@ -11,7 +11,6 @@ struct ChatView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var showPhotoPicker = false
     @State private var isTakingPhoto = false
-    @State private var showComposerWorkspace = false
     @Environment(\.accessibilityReduceMotion) private var reduceComposerMotion
     @State private var attachedImage: Data?
     @State private var attachedImageName: String?
@@ -30,10 +29,9 @@ struct ChatView: View {
         ProcessInfo.processInfo.arguments.contains("--workspace-choice")
     @State private var pendingTier: WorkspaceTier?
     @State private var showTierWarning = false
-    @State private var permissionsExpanded =
-        ProcessInfo.processInfo.arguments.contains("--permissions-open")
     @State private var showChatControls =
         ProcessInfo.processInfo.arguments.contains("--reasoning-open")
+    @State private var showReasoningPopover = false
     @State private var autoFollow = true
     @State private var atBottom = true
     @State private var followTask: Task<Void, Never>?
@@ -181,155 +179,336 @@ struct ChatView: View {
         }
     }
 
-    // MARK: - Permission bar (bottom, expandable)
+    // MARK: - ChatGPT-style bottom composer controls
 
-    private var permissionBar: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 7) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
+    private func reasoningShortTick(_ level: CloudReasoningLevel) -> String {
+        switch level {
+        case .none: return L10n.t("关")
+        case .minimal: return L10n.t("极简")
+        case .low: return L10n.t("低")
+        case .medium: return L10n.t("中")
+        case .high: return L10n.t("高")
+        case .xhigh: return L10n.t("超高")
+        case .max: return "Max"
+        }
+    }
+
+    private var composerReasoningButton: some View {
+        let isFast = app.cloud.enabled && app.cloud.isFastModeEnabled
+        let iconName: String = isFast ? "bolt.fill" : "brain"
+        let titleText: String = {
+            if app.cloud.enabled {
+                let tick = reasoningShortTick(app.cloud.activeReasoningLevel)
+                if isFast {
+                    return app.cloud.activeReasoningLevel == .none ? "Fast" : tick
+                }
+                return app.cloud.activeReasoningLevel == .none ? L10n.t("推理") : tick
+            } else if app.settings.useSystemModel {
+                return L10n.t("推理")
+            } else {
+                return L10n.t(app.settings.thinking ? "推理" : "关")
+            }
+        }()
+        let tintColor: Color = {
+            if isFast { return Theme.amber }
+            if app.cloud.enabled { return app.cloud.activeReasoningLevel == .none ? Theme.textSecondary : Theme.mint }
+            if !app.settings.useSystemModel && app.settings.thinking { return Theme.mint }
+            return Theme.textSecondary
+        }()
+        let fillColor: Color = {
+            if isFast { return Theme.amber.opacity(0.15) }
+            if app.cloud.enabled && app.cloud.activeReasoningLevel != .none { return Theme.mint.opacity(0.12) }
+            if !app.cloud.enabled && !app.settings.useSystemModel && app.settings.thinking { return Theme.mint.opacity(0.12) }
+            return Theme.dynamicWhite(0.06)
+        }()
+
+        return Button {
+            focused = false
+            showReasoningPopover.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: iconName)
+                    .font(.system(size: 11, weight: .semibold))
+                Text(titleText)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(tintColor)
+            .padding(.horizontal, 10)
+            .frame(height: 34)
+            .background(Capsule().fill(fillColor))
+            .overlay(Capsule().stroke(isFast ? Theme.amber.opacity(0.45) : Theme.hairline, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.t("推理强度与速度"))
+        .popover(isPresented: $showReasoningPopover, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+            reasoningPopoverContent
+                .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private var reasoningPopoverContent: some View {
+        let isCloud = app.cloud.enabled
+        let fastTier = app.cloud.fastTierValue
+        let canToggleFast = isCloud && fastTier != nil
+        let isFast = isCloud && app.cloud.isFastModeEnabled
+        let levels = isCloud ? app.cloud.supportedReasoningLevels : [.low, .medium, .high, .xhigh, .max]
+        let activeCloudIdx = max(0, levels.firstIndex(of: app.cloud.activeReasoningLevel) ?? 0)
+
+        return VStack(alignment: .leading, spacing: 14) {
+            // Top bar: top-left lightning Fast button + top-right active reasoning level
+            HStack(spacing: 10) {
                 Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                        permissionsExpanded.toggle()
-
-                    }
+                    guard let fastTier else { return }
+                    app.setCloudServiceTier(isFast ? nil : fastTier)
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: app.workspace.tier.icon)
-                            .font(.system(size: 9, weight: .semibold))
-                        Text(L10n.t("权限 · \(app.workspace.tier.chatTitle)"))
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .lineLimit(1)
-                        Image(systemName: permissionsExpanded ? "chevron.down" : "chevron.up")
-                            .font(.system(size: 7, weight: .bold))
+                    HStack(spacing: 4) {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 12, weight: .bold))
+                        Text("Fast")
+                            .font(.system(size: 12, weight: .semibold))
                     }
-                    .foregroundStyle(app.workspace.tier.isEscape ? Theme.amber : Theme.mint)
+                    .foregroundStyle(isFast ? Color.black : (canToggleFast ? Theme.textPrimary : Theme.textTertiary))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(Capsule().fill((app.workspace.tier.isEscape ? Theme.amber : Theme.mint).opacity(0.10)))
-                    .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
+                    .background(
+                        Capsule().fill(isFast ? Theme.amber : Theme.dynamicWhite(0.08))
+                    )
+                    .overlay(
+                        Capsule().stroke(isFast ? Theme.amber : Theme.hairline, lineWidth: 1)
+                    )
                 }
                 .buttonStyle(.plain)
+                .disabled(!canToggleFast)
+                .sensoryFeedback(.selection, trigger: isFast)
 
+                Spacer()
+
+                if isCloud {
+                    Text(L10n.t("推理 · \(app.cloud.activeReasoningLevel.title)"))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                } else if !app.settings.useSystemModel {
+                    Text(L10n.t(app.settings.thinking ? "深度思考 · 开" : "深度思考 · 关"))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                } else {
+                    Text(L10n.t("系统自动推理"))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
+
+            if isCloud && levels.count > 1 {
+                VStack(spacing: 10) {
+                    DiscreteReasoningSlider(
+                        labels: levels.map { reasoningShortTick($0) },
+                        selectedIndex: Binding(
+                            get: { activeCloudIdx },
+                            set: { idx in
+                                let clamped = min(max(0, idx), levels.count - 1)
+                                if app.cloud.activeReasoningLevel != levels[clamped] {
+                                    app.setCloudReasoningLevel(levels[clamped])
+                                }
+                            }
+                        ),
+                        accent: isFast ? Theme.amber : Theme.mint,
+                        disabled: false
+                    )
+
+                    Text(L10n.t(app.cloud.activeReasoningLevel.detail))
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else if !isCloud && !app.settings.useSystemModel {
+                VStack(spacing: 10) {
+                    DiscreteReasoningSlider(
+                        labels: [L10n.t("关闭"), L10n.t("开启")],
+                        selectedIndex: Binding(
+                            get: { app.settings.thinking ? 1 : 0 },
+                            set: { app.settings.thinking = ($0 == 1) }
+                        ),
+                        accent: Theme.mint,
+                        disabled: false
+                    )
+
+                    Text(L10n.t("本地模型支持开关思考；切云端 API 可调节多档强度与 Fast"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Theme.textTertiary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                VStack(spacing: 10) {
+                    DiscreteReasoningSlider(
+                        labels: [L10n.t("低"), L10n.t("中"), L10n.t("高"), L10n.t("超高"), "Max"],
+                        selectedIndex: .constant(2),
+                        accent: Theme.textTertiary,
+                        disabled: true
+                    )
+
+                    Text(L10n.t("在「模型」页开启云端 API 后，可拖动调节强度并点亮左上角 ⚡ Fast"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+
+            if isCloud {
+                let extraTiers = app.cloud.supportedServiceTiers.filter { $0 != fastTier }
+                HStack(spacing: 8) {
+                    if !extraTiers.isEmpty {
+                        ForEach(extraTiers, id: \.self) { tier in
+                            let on = app.cloud.activeServiceTier == tier
+                            Button {
+                                app.setCloudServiceTier(on ? nil : tier)
+                            } label: {
+                                Text(L10n.t(serviceTierTitle(tier)))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(on ? Theme.cyan : Theme.textSecondary)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(Capsule().fill(on ? Theme.cyan.opacity(0.14) : Theme.dynamicWhite(0.06)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    Spacer()
+                    Button {
+                        showReasoningPopover = false
+                        showChatControls = true
+                    } label: {
+                        Label(L10n.t("更多设置"), systemImage: "slider.horizontal.3")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 2)
+            }
+        }
+        .padding(16)
+        .frame(width: 286)
+        .background(Theme.bgElevated)
+    }
+
+    private var composerWebButton: some View {
+        let on = app.settings.webAccessEnabled == true
+        return Button {
+            withAnimation(reduceComposerMotion ? nil : .easeInOut(duration: 0.16)) {
+                app.settings.webAccessEnabled.toggle()
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "globe")
+                    .font(.system(size: 13.5, weight: .medium))
+                if on {
+                    Text(L10n.t("联网"))
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1)
+                }
+            }
+            .foregroundStyle(on ? Theme.cyan : Theme.textSecondary)
+            .padding(.horizontal, on ? 10 : 0)
+            .frame(minWidth: 34, minHeight: 34)
+            .frame(height: 34)
+            .background(Capsule().fill(on ? Theme.cyan.opacity(0.14) : Theme.dynamicWhite(0.06)))
+            .overlay(Capsule().stroke(on ? Theme.cyan.opacity(0.45) : Theme.hairline, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: on)
+        .accessibilityLabel(L10n.t(on ? "关闭联网搜索" : "开启联网搜索"))
+    }
+
+    private var composerPermissionsMenu: some View {
+        let isEscape = app.workspace.tier.isEscape
+        let tintColor = isEscape ? Theme.amber : (app.chatAgentMode ? Theme.cyan : Theme.mint)
+        let fillColor = tintColor.opacity(0.11)
+
+        return Menu {
+            Section(L10n.t("权限档位（\(app.workspace.roots.count) 根）")) {
+                ForEach(WorkspaceTier.allCases) { tier in
+                    Button {
+                        requestTier(tier)
+                    } label: {
+                        Label(L10n.t(tier.chatTitle),
+                              systemImage: app.workspace.tier == tier ? "checkmark" : tier.icon)
+                    }
+                }
+            }
+
+            Section(L10n.t("Agent")) {
                 Button {
                     app.chatAgentMode.toggle()
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 8, weight: .semibold))
-                        Text(L10n.t(app.chatAgentMode ? "Agent 开" : "Agent 关"))
-                            .font(.system(size: 9.5, weight: .medium))
-                    }
-                    .foregroundStyle(app.chatAgentMode ? Theme.cyan : Theme.textTertiary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(app.chatAgentMode ? Theme.cyan.opacity(0.12) : Theme.dynamicWhite(0.035)))
-                    .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-
-                if app.cloud.enabled {
-                    Button {
-                        focused = false
-                        showChatControls = true
-                    } label: {
-                        Label(cloudControlsSummary, systemImage: "slider.horizontal.3")
-                            .font(.system(size: 11, weight: .medium))
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .foregroundStyle(Theme.textSecondary)
-                            .padding(.horizontal, 10)
-                            .frame(minHeight: 32)
-                            .background(Capsule().fill(Theme.dynamicWhite(0.05)))
-                            .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.t("对话设置"))
-                    .accessibilityValue(cloudControlsSummary)
+                    Label(L10n.t(app.chatAgentMode ? "关闭 Agent 模式" : "开启 Agent 模式"),
+                          systemImage: app.chatAgentMode ? "checkmark.circle.fill" : "sparkles")
                 }
 
                 Menu {
                     Button {
                         app.selectAgent(nil)
                     } label: {
-                        Label("默认 Agent", systemImage: "sparkles")
+                        Label(L10n.t("默认 Agent"),
+                              systemImage: app.agentProfiles.activeID == nil ? "checkmark" : "sparkles")
                     }
                     ForEach(app.agentProfiles.profiles) { profile in
                         Button {
                             app.selectAgent(profile)
                         } label: {
-                            Label(profile.name, systemImage: app.agentProfiles.activeID == profile.id ? "checkmark" : "person")
+                            Label(profile.name,
+                                  systemImage: app.agentProfiles.activeID == profile.id ? "checkmark" : "person")
                         }
                     }
                     Divider()
                     Button {
+                        focused = false
                         showAgents = true
                     } label: {
-                        Label("管理 / 导入 Agents", systemImage: "person.badge.plus")
+                        Label(L10n.t("管理 / 导入 Agents"), systemImage: "person.badge.plus")
                     }
                 } label: {
-                    HStack(spacing: 3) {
-                        Text(app.agentProfiles.activeProfile?.name ?? L10n.t("默认 Agent"))
-                            .font(.system(size: 9.5, weight: .medium))
-                            .lineLimit(1)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 7, weight: .bold))
-                    }
-                    .foregroundStyle(Theme.textSecondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(Theme.dynamicWhite(0.035)))
-                    .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
+                    Label(app.agentProfiles.activeProfile?.name ?? L10n.t("默认 Agent"),
+                          systemImage: "person.crop.circle")
                 }
-                }
-                }
-                Text(L10n.t("\(app.workspace.roots.count) 根"))
-                    .font(.system(size: 8, design: .monospaced))
-                    .foregroundStyle(Theme.textTertiary)
             }
 
-            if permissionsExpanded {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(WorkspaceTier.allCases) { tier in
-                            Button {
-                                requestTier(tier)
-                                withAnimation(.spring(response: 0.25, dampingFraction: 0.9)) {
-                                    permissionsExpanded = false
-                                }
-                            } label: {
-                                HStack(spacing: 3) {
-                                    Image(systemName: tier.icon)
-                                        .font(.system(size: 8, weight: .semibold))
-                                    Text(L10n.t(tier.chatTitle))
-                                        .font(.system(size: 9.5, weight: .medium))
-                                }
-                                .foregroundStyle(app.workspace.tier == tier ? (tier.isEscape ? Theme.amber : Theme.mint) : Theme.textSecondary)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 6)
-                                .background(Capsule().fill(app.workspace.tier == tier ? (tier.isEscape ? Theme.amber.opacity(0.13) : Theme.mint.opacity(0.12)) : Theme.dynamicWhite(0.035)))
-                                .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.vertical, 1)
+            Section(L10n.t("工具")) {
+                Button {
+                    app.settings.webAccessEnabled.toggle()
+                } label: {
+                    Label(L10n.t(app.settings.webAccessEnabled == true ? "关闭联网搜索" : "联网搜索"),
+                          systemImage: app.settings.webAccessEnabled == true ? "checkmark" : "globe")
                 }
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
-                Text("档位作用于文件工具与工作区 Agent；纯聊天不触盘。")
-                    .font(.system(size: 8.5))
-                    .foregroundStyle(Theme.textTertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    focused = false
+                    showSkills = true
+                } label: {
+                    Label(L10n.t("技能"), systemImage: "wand.and.stars")
+                }
             }
-
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: app.workspace.tier.icon)
+                    .font(.system(size: 10.5, weight: .semibold))
+                Text(L10n.t(app.workspace.tier.chatTitle))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .lineLimit(1)
+                if app.chatAgentMode {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Theme.cyan)
+                }
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .bold))
+            }
+            .foregroundStyle(tintColor)
+            .padding(.horizontal, 10)
+            .frame(height: 34)
+            .background(Capsule().fill(fillColor))
+            .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
         }
-        .padding(.horizontal, 4)
-    }
-
-    private var cloudControlsSummary: String {
-        let level = L10n.t(app.cloud.activeReasoningLevel.title)
-        guard let speed = app.cloud.activeServiceTier else { return level }
-        return level + " · " + L10n.t(serviceTierTitle(speed))
+        .accessibilityLabel(L10n.t("权限与 Agent"))
     }
 
     private var chatControlsSheet: some View {
@@ -594,47 +773,69 @@ struct ChatView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if showComposerWorkspace || permissionsExpanded {
-                permissionBar
-            }
-
-            if app.settings.webAccessEnabled == true || app.chatAgentMode {
-                activeComposerModes
-            }
-
-            HStack(alignment: .bottom, spacing: 8) {
-                composerToolsMenu
-
-                VStack(alignment: .leading, spacing: 5) {
-                    attachmentPreview
-                    HStack(alignment: .bottom, spacing: 5) {
-                        TextField(L10n.t(inputPlaceholder), text: $input, axis: .vertical)
-                            .focused($focused)
-                            .font(.body)
-                            .foregroundStyle(Theme.textPrimary)
-                            .tint(Theme.mint)
-                            .lineLimit(1...6)
-                            .padding(.vertical, 10)
-                            .frame(minHeight: 44)
-                            .accessibilityLabel(L10n.t("消息"))
-
-                        composerPrimaryAction
+            if app.chatAgentMode {
+                HStack(spacing: 8) {
+                    Button {
+                        app.chatAgentMode = false
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text(app.agentProfiles.activeProfile?.name ?? "Agent")
+                                .font(.system(size: 11, weight: .medium))
+                                .lineLimit(1)
+                            Image(systemName: "xmark")
+                                .font(.system(size: 8, weight: .bold))
+                                .opacity(0.7)
+                        }
+                        .foregroundStyle(Theme.mint)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Theme.mint.opacity(0.12)))
                     }
+                    .buttonStyle(.plain)
+                    Spacer(minLength: 0)
                 }
-                .padding(.leading, 13)
-                .padding(.trailing, 5)
-                .padding(.vertical, 4)
-                .background(Theme.dynamicWhite(0.055), in: RoundedRectangle(cornerRadius: 25))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 25)
-                        .strokeBorder(Theme.hairline, lineWidth: 1)
-                        .allowsHitTesting(false)
+                .padding(.horizontal, 4)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                attachmentPreview
+
+                TextField(L10n.t(inputPlaceholder), text: $input, axis: .vertical)
+                    .focused($focused)
+                    .font(.body)
+                    .foregroundStyle(Theme.textPrimary)
+                    .tint(Theme.mint)
+                    .lineLimit(1...6)
+                    .padding(.horizontal, 6)
+                    .padding(.top, 8)
+                    .padding(.bottom, 2)
+                    .frame(minHeight: 36)
+                    .accessibilityLabel(L10n.t("消息"))
+
+                HStack(spacing: 6) {
+                    composerToolsMenu
+                    composerReasoningButton
+                    composerWebButton
+                    Spacer(minLength: 4)
+                    composerPermissionsMenu
+                    composerPrimaryAction
                 }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 4)
+            .padding(.bottom, 8)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .strokeBorder(Theme.hairline, lineWidth: 1)
+                    .allowsHitTesting(false)
             }
         }
         .padding(.horizontal, 14)
-        .padding(.top, 10)
-        .padding(.bottom, 6)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
         .background(
             Theme.bg
                 .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
@@ -1221,7 +1422,7 @@ struct ChatView: View {
                 Button {
                     attachCameraPhoto()
                 } label: {
-                    Label(L10n.t("拍照"), systemImage: "camera")
+                    Label(L10n.t("拍照上传图片"), systemImage: "camera")
                 }
                 .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
                 Button {
@@ -1238,48 +1439,21 @@ struct ChatView: View {
                 Button {
                     app.settings.webAccessEnabled.toggle()
                 } label: {
-                    Label(L10n.t(app.settings.webAccessEnabled == true ? "关闭联网" : "联网搜索"),
-                          systemImage: "globe")
+                    Label(L10n.t(app.settings.webAccessEnabled == true ? "关闭联网搜索" : "联网搜索"),
+                          systemImage: app.settings.webAccessEnabled == true ? "checkmark" : "globe")
                 }
                 Button {
                     focused = false
                     showSkills = true
                 } label: {
-                    Label(L10n.t("技能"), systemImage: "sparkles")
-                }
-                Button {
-                    withAnimation(reduceComposerMotion ? nil : .easeInOut(duration: 0.18)) {
-                        showComposerWorkspace.toggle()
-                        if !showComposerWorkspace { permissionsExpanded = false }
-                    }
-                } label: {
-                    Label(L10n.t(showComposerWorkspace ? "隐藏工作区选项" : "工作区与 Agent"),
-                          systemImage: "square.stack")
+                    Label(L10n.t("技能"), systemImage: "wand.and.stars")
                 }
             }
 
-            if app.cloud.enabled || focused || app.chatBusy {
+            if app.chatBusy {
                 Section {
-                    if app.cloud.enabled {
-                        Button {
-                            focused = false
-                            showChatControls = true
-                        } label: {
-                            Label(L10n.t("对话设置"), systemImage: "slider.horizontal.3")
-                        }
-                    }
-                    if focused {
-                        Button {
-                            focused = false
-                            Keyboard.dismiss()
-                        } label: {
-                            Label(L10n.t("收起键盘"), systemImage: "keyboard.chevron.compact.down")
-                        }
-                    }
-                    if app.chatBusy {
-                        Button(role: .destructive) { app.stop() } label: {
-                            Label(L10n.t("停止生成"), systemImage: "stop.fill")
-                        }
+                    Button(role: .destructive) { app.stop() } label: {
+                        Label(L10n.t("停止生成"), systemImage: "stop.fill")
                     }
                 }
             }
@@ -1287,39 +1461,12 @@ struct ChatView: View {
             Image(systemName: "plus")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Theme.textPrimary)
-                .frame(width: 44, height: 44)
-                .background(Theme.dynamicWhite(0.055), in: Circle())
+                .frame(width: 34, height: 34)
+                .background(Theme.dynamicWhite(0.06), in: Circle())
                 .overlay { Circle().strokeBorder(Theme.hairline, lineWidth: 1).allowsHitTesting(false) }
         }
-        .padding(.bottom, 3)
         .disabled(isReadingFile || isTakingPhoto)
-        .accessibilityLabel(L10n.t("添加附件或工具"))
-    }
-
-    private var activeComposerModes: some View {
-        HStack(spacing: 7) {
-            if app.settings.webAccessEnabled == true {
-                Button {
-                    app.settings.webAccessEnabled = false
-                } label: {
-                    Label(L10n.t("联网"), systemImage: "globe")
-                }
-                .accessibilityHint(L10n.t("点按关闭联网"))
-            }
-            if app.chatAgentMode {
-                Button {
-                    app.chatAgentMode = false
-                } label: {
-                    Label("Agent", systemImage: "sparkles")
-                }
-                .accessibilityHint(L10n.t("点按关闭 Agent"))
-            }
-            Spacer(minLength: 0)
-        }
-        .font(.caption)
-        .foregroundStyle(Theme.mint)
-        .buttonStyle(.plain)
-        .padding(.horizontal, 5)
+        .accessibilityLabel(L10n.t("添加附件"))
     }
 
     private var composerPrimaryAction: some View {
@@ -1329,14 +1476,13 @@ struct ChatView: View {
             if shouldStop { app.stop() } else { sendOrInterject() }
         } label: {
             Image(systemName: shouldStop ? "stop.fill" : "arrow.up")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(enabled ? Color.white : Theme.textTertiary)
-                .frame(width: 36, height: 36)
+                .frame(width: 34, height: 34)
                 .background(enabled ? AnyShapeStyle(Theme.accentGradient)
-                                    : AnyShapeStyle(Theme.dynamicWhite(0.06)), in: Circle())
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+                                    : AnyShapeStyle(Theme.dynamicWhite(0.07)), in: Circle())
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -1345,6 +1491,126 @@ struct ChatView: View {
             : (attachedBinaryFile != nil || stagedOriginal != nil) ? "保存本机附件" : app.chatBusy ? "插入对话" : "发送"))
     }
 
+}
+
+// MARK: - ChatGPT-style discrete stepped reasoning slider
+
+private struct DiscreteReasoningSlider: View {
+    let labels: [String]
+    @Binding var selectedIndex: Int
+    let accent: Color
+    var disabled: Bool = false
+
+    @State private var dragX: CGFloat? = nil
+
+    private let thumbDiameter: CGFloat = 22
+    private let trackHeight: CGFloat = 10
+
+    var body: some View {
+        let count = max(labels.count, 2)
+        let clamped = min(max(0, selectedIndex), count - 1)
+        let radius = thumbDiameter / 2
+
+        VStack(spacing: 8) {
+            GeometryReader { geo in
+                let width = max(geo.size.width, thumbDiameter + 1)
+                let usable = max(1, width - thumbDiameter)
+                let activeX: CGFloat = {
+                    if let dragX {
+                        return min(max(radius, dragX), width - radius)
+                    }
+                    return radius + usable * CGFloat(clamped) / CGFloat(count - 1)
+                }()
+
+                ZStack(alignment: .leading) {
+                    // Full background capsule track
+                    Capsule()
+                        .fill(Theme.dynamicWhite(0.11))
+                        .frame(height: trackHeight)
+                        .overlay(
+                            Capsule().stroke(Theme.hairline, lineWidth: 0.75)
+                        )
+
+                    // Active filled capsule track
+                    Capsule()
+                        .fill(disabled ? Theme.textTertiary.opacity(0.35) : accent)
+                        .frame(width: min(width, max(trackHeight, activeX + trackHeight / 2)), height: trackHeight)
+
+                    // Visible stepped notch ticks along the track
+                    ForEach(0..<count, id: \.self) { idx in
+                        let notchX = radius + usable * CGFloat(idx) / CGFloat(count - 1)
+                        let passed = idx <= clamped
+                        let isThumb = idx == clamped && dragX == nil
+                        Circle()
+                            .fill(passed ? Color.white.opacity(isThumb ? 0 : 0.85) : Theme.textTertiary.opacity(0.65))
+                            .frame(width: passed ? 5 : 4.5, height: passed ? 5 : 4.5)
+                            .position(x: notchX, y: geo.size.height / 2)
+                    }
+
+                    // Tactile sliding thumb
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: thumbDiameter, height: thumbDiameter)
+                        .overlay(
+                            Circle()
+                                .stroke(disabled ? Theme.hairline : accent.opacity(0.55), lineWidth: 1.5)
+                        )
+                        .shadow(color: Color.black.opacity(0.24), radius: 4, y: 2)
+                        .scaleEffect(dragX != nil ? 1.12 : 1.0)
+                        .position(x: activeX, y: geo.size.height / 2)
+                        .animation(.spring(response: 0.22, dampingFraction: 0.82), value: dragX == nil)
+                        .animation(.spring(response: 0.22, dampingFraction: 0.82), value: clamped)
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            guard !disabled else { return }
+                            let x = min(max(radius, value.location.x), width - radius)
+                            dragX = x
+                            let fraction = (x - radius) / usable
+                            let nearest = min(max(0, Int((fraction * CGFloat(count - 1)).rounded())), count - 1)
+                            if nearest != selectedIndex {
+                                selectedIndex = nearest
+                            }
+                        }
+                        .onEnded { value in
+                            guard !disabled else { return }
+                            let x = min(max(radius, value.location.x), width - radius)
+                            let fraction = (x - radius) / usable
+                            let nearest = min(max(0, Int((fraction * CGFloat(count - 1)).rounded())), count - 1)
+                            selectedIndex = nearest
+                            dragX = nil
+                        }
+                )
+            }
+            .frame(height: 30)
+            .sensoryFeedback(.selection, trigger: clamped)
+
+            // Aligned stop labels below each notch
+            HStack(spacing: 0) {
+                ForEach(Array(labels.enumerated()), id: \.offset) { idx, label in
+                    let isSelected = idx == clamped
+                    Button {
+                        guard !disabled else { return }
+                        selectedIndex = idx
+                    } label: {
+                        Text(label)
+                            .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+                            .foregroundStyle(
+                                disabled ? Theme.textTertiary : (isSelected ? accent : Theme.textTertiary)
+                            )
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity,
+                                   alignment: idx == 0 ? .leading : (idx == labels.count - 1 ? .trailing : .center))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(disabled)
+                }
+            }
+        }
+        .opacity(disabled ? 0.6 : 1.0)
+    }
 }
 
 // MARK: - Empty state

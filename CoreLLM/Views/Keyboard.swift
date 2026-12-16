@@ -19,60 +19,8 @@ extension View {
         })
     }
 
-    /// 全界面悬浮“收起键盘”按钮：跟随键盘高度，覆盖所有 Tab / Sheet。
+    /// 保留扩展签名兼容调用处（不再显示悬浮“收起键盘”按钮，改为系统交互下拉/点击空白收起）。
     func keyboardDismissOverlay(enabled: Bool = true) -> some View {
-        modifier(KeyboardDismissOverlay(enabled: enabled))
-    }
-}
-
-private struct KeyboardDismissOverlay: ViewModifier {
-    let enabled: Bool
-    @State private var keyboardHeight: CGFloat = 0
-
-    func body(content: Content) -> some View {
-        content
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
-                guard enabled,
-                      let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
-                    keyboardHeight = 0
-                    return
-                }
-                let height = max(0, UIScreen.main.bounds.height - frame.minY)
-                withAnimation(.easeOut(duration: 0.18)) {
-                    keyboardHeight = height
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                withAnimation(.easeOut(duration: 0.18)) {
-                    keyboardHeight = 0
-                }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if enabled && keyboardHeight > 0 {
-                    Button {
-                        Keyboard.dismiss()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "keyboard.chevron.compact.down")
-                                .font(.system(size: 11, weight: .semibold))
-                            Text("收起键盘")
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .foregroundStyle(Theme.textPrimary)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 8)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(Theme.bgElevated)
-                                .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
-                                .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.trailing, 14)
-                    .padding(.bottom, keyboardHeight + 8)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
-            }
+        self
     }
 }
