@@ -133,12 +133,12 @@ struct GradientButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(Color.black.opacity(0.9))
+            .foregroundStyle(Color.white)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(
                 Capsule().fill(Theme.accentGradient)
-                    .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.35)
+                    .opacity(enabled ? (configuration.isPressed ? 0.78 : 1) : 0.35)
             )
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
     }

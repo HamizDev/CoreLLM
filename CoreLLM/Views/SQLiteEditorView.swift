@@ -270,7 +270,7 @@ struct SQLiteEditorView: View {
             } label: {
                 Image(systemName: "play.fill")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.black.opacity(0.9))
+                    .foregroundStyle(Color.white)
                     .frame(width: 36, height: 36)
                     .background(Circle().fill(Theme.accentGradient))
             }

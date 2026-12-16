@@ -243,6 +243,28 @@ struct ChatView: View {
                         .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
+
+                    if let fastTier = app.cloud.fastTierValue {
+                        let fastOn = app.cloud.isFastModeEnabled
+                        Button {
+                            app.setCloudServiceTier(fastOn ? nil : fastTier)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "bolt.fill")
+                                    .font(.system(size: 8, weight: .bold))
+                                Text(fastOn ? "Fast 开" : "Fast")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                            .foregroundStyle(fastOn ? Theme.amber : Theme.textTertiary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(fastOn ? Theme.amber.opacity(0.14) : Theme.dynamicWhite(0.035)))
+                            .overlay(Capsule().stroke(fastOn ? Theme.amber.opacity(0.35) : Theme.hairline, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
 
                 Menu {
@@ -370,10 +392,10 @@ struct ChatView: View {
 
     private func serviceTierTitle(_ tier: String) -> String {
         switch tier {
-        case "flex": return "省流"
-        case "priority": return "优先"
+        case "flex": return "省流 (Flex)"
+        case "priority": return "Fast (优先)"
         case "ultrafast": return "极速"
-        case "fast": return "快速"
+        case "fast": return "Fast"
         case "standby": return "待机"
         default: return tier
         }
@@ -602,7 +624,7 @@ struct ChatView: View {
                 } label: {
                     Image(systemName: app.chatBusy ? "arrow.down.circle.fill" : "arrow.up")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(canSendInput ? Color.black.opacity(0.9) : Theme.textTertiary)
+                        .foregroundStyle(canSendInput ? Color.white : Theme.textTertiary)
                         .frame(width: 42, height: 42)
                         .background(
                             Circle().fill(canSendInput ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.dynamicWhite(0.055)))
@@ -1091,15 +1113,15 @@ private struct MessageRow: View, Equatable {
                                 .font(.system(size: 10, weight: .medium))
                                 .lineLimit(1)
                         }
-                        .foregroundStyle(Color.black.opacity(0.68))
+                        .foregroundStyle(Theme.userBubbleText.opacity(0.75))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 5)
-                        .background(Capsule().fill(Theme.dynamicBlack(0.08)))
+                        .background(Capsule().fill(Theme.dynamicWhite(0.07)))
                     }
                     if !message.content.isEmpty {
                         Text(message.content)
                             .font(.system(size: 15))
-                            .foregroundStyle(Color.black.opacity(0.9))
+                            .foregroundStyle(Theme.userBubbleText)
                             .textSelection(.enabled)
                     }
                 }
@@ -1107,7 +1129,11 @@ private struct MessageRow: View, Equatable {
                 .padding(.vertical, 10)
                 .background(
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(Theme.accentGradient)
+                        .fill(Theme.userBubble)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .stroke(Theme.hairline, lineWidth: 1)
+                        )
                 )
                 .frame(maxWidth: 320, alignment: .trailing)
             }

@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// 主题颜色：全部通过动态 UIColor 跟随系统/设置里的浅色/暗黑模式。
-/// 暗黑模式背景为纯黑，浅色模式背景为纯白；文字、卡片、分隔线在两个模式下自动反转。
+/// 极简现代 AI 主题色系（参考 Gemini / ChatGPT 设计语言）：
+/// 完整适配系统浅色 / 暗黑模式，默认跟随系统外观自动切换。
 enum Theme {
     static func dynamic(light: UIColor, dark: UIColor) -> Color {
         Color(uiColor: UIColor { trait in
@@ -10,48 +10,61 @@ enum Theme {
         })
     }
 
-    static let bg = dynamic(light: .white,
-                            dark: UIColor(red: 0, green: 0, blue: 0, alpha: 1))
-    static let bgTop = dynamic(light: UIColor(red: 0.99, green: 0.995, blue: 1.0, alpha: 1),
-                               dark: UIColor(red: 0, green: 0, blue: 0, alpha: 1))
-    static let bgElevated = dynamic(light: UIColor(red: 0.945, green: 0.957, blue: 0.965, alpha: 1),
-                                    dark: UIColor(red: 0.055, green: 0.065, blue: 0.072, alpha: 1))
-    static let mint = dynamic(light: UIColor(red: 0.04, green: 0.61, blue: 0.53, alpha: 1),
-                              dark: UIColor(red: 0.369, green: 0.918, blue: 0.831, alpha: 1))
-    static let cyan = dynamic(light: UIColor(red: 0.07, green: 0.46, blue: 0.82, alpha: 1),
-                              dark: UIColor(red: 0.361, green: 0.784, blue: 0.98, alpha: 1))
-    static let amber = dynamic(light: UIColor(red: 0.78, green: 0.45, blue: 0.02, alpha: 1),
-                               dark: UIColor(red: 0.98, green: 0.749, blue: 0.369, alpha: 1))
-    static let red = dynamic(light: UIColor(red: 0.82, green: 0.16, blue: 0.16, alpha: 1),
-                             dark: UIColor(red: 0.98, green: 0.443, blue: 0.443, alpha: 1))
-    static let textPrimary = dynamic(light: UIColor(red: 0.06, green: 0.08, blue: 0.10, alpha: 1),
-                                     dark: UIColor(red: 0.92, green: 0.95, blue: 0.96, alpha: 1))
-    static let textSecondary = dynamic(light: UIColor(red: 0.30, green: 0.36, blue: 0.39, alpha: 1),
-                                       dark: UIColor(red: 0.55, green: 0.63, blue: 0.66, alpha: 1))
-    static let textTertiary = dynamic(light: UIColor(red: 0.48, green: 0.54, blue: 0.57, alpha: 1),
-                                      dark: UIColor(red: 0.36, green: 0.43, blue: 0.46, alpha: 1))
-    static let hairline = dynamic(light: UIColor.black.withAlphaComponent(0.10),
-                                  dark: UIColor.white.withAlphaComponent(0.07))
-    static let card = dynamic(light: UIColor.black.withAlphaComponent(0.035),
-                              dark: UIColor.white.withAlphaComponent(0.038))
+    // 中性纯色画布：浅色为纯净白，暗黑为深邃炭黑
+    static let bg = dynamic(light: UIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1),
+                            dark: UIColor(red: 0.047, green: 0.051, blue: 0.063, alpha: 1))
+    static let bgTop = dynamic(light: UIColor(red: 0.988, green: 0.990, blue: 0.996, alpha: 1),
+                               dark: UIColor(red: 0.035, green: 0.039, blue: 0.047, alpha: 1))
+    static let bgElevated = dynamic(light: UIColor(red: 0.953, green: 0.957, blue: 0.969, alpha: 1),
+                                    dark: UIColor(red: 0.094, green: 0.102, blue: 0.122, alpha: 1))
 
-    /// 原 Color.white.opacity(x) 的自适应版本：暗黑模式为白色叠加，浅色模式自动反转为黑色叠加。
+    // 主强调色（Gemini 蓝 / 靛紫），保留原属性名以无缝联动全应用视图
+    static let mint = dynamic(light: UIColor(red: 0.145, green: 0.388, blue: 0.922, alpha: 1),
+                              dark: UIColor(red: 0.357, green: 0.608, blue: 1.000, alpha: 1))
+    static let cyan = dynamic(light: UIColor(red: 0.388, green: 0.357, blue: 0.960, alpha: 1),
+                              dark: UIColor(red: 0.608, green: 0.549, blue: 1.000, alpha: 1))
+    static let amber = dynamic(light: UIColor(red: 0.80, green: 0.46, blue: 0.04, alpha: 1),
+                               dark: UIColor(red: 0.98, green: 0.74, blue: 0.36, alpha: 1))
+    static let red = dynamic(light: UIColor(red: 0.84, green: 0.18, blue: 0.22, alpha: 1),
+                             dark: UIColor(red: 0.98, green: 0.45, blue: 0.47, alpha: 1))
+
+    // 高对比度中性文本色阶
+    static let textPrimary = dynamic(light: UIColor(red: 0.063, green: 0.071, blue: 0.086, alpha: 1),
+                                     dark: UIColor(red: 0.945, green: 0.953, blue: 0.969, alpha: 1))
+    static let textSecondary = dynamic(light: UIColor(red: 0.294, green: 0.322, blue: 0.376, alpha: 1),
+                                       dark: UIColor(red: 0.604, green: 0.639, blue: 0.698, alpha: 1))
+    static let textTertiary = dynamic(light: UIColor(red: 0.482, green: 0.510, blue: 0.565, alpha: 1),
+                                      dark: UIColor(red: 0.408, green: 0.443, blue: 0.510, alpha: 1))
+
+    // 细边框与卡片层
+    static let hairline = dynamic(light: UIColor.black.withAlphaComponent(0.08),
+                                  dark: UIColor.white.withAlphaComponent(0.09))
+    static let card = dynamic(light: UIColor(red: 0.965, green: 0.969, blue: 0.978, alpha: 1),
+                              dark: UIColor.white.withAlphaComponent(0.045))
+
+    // ChatGPT / Gemini 风格用户气泡（高可读中性底色）
+    static let userBubble = dynamic(light: UIColor(red: 0.933, green: 0.949, blue: 0.976, alpha: 1),
+                                    dark: UIColor(red: 0.122, green: 0.141, blue: 0.188, alpha: 1))
+    static let userBubbleText = dynamic(light: UIColor(red: 0.063, green: 0.071, blue: 0.086, alpha: 1),
+                                        dark: UIColor(red: 0.957, green: 0.965, blue: 0.980, alpha: 1))
+
+    /// 自适应浅色叠加层：暗黑模式为白色微透明，浅色模式为深灰微透明。
     static func dynamicWhite(_ opacity: Double) -> Color {
         Color(uiColor: UIColor { trait in
             if trait.userInterfaceStyle == .dark {
                 return UIColor.white.withAlphaComponent(CGFloat(opacity))
             }
-            return UIColor.black.withAlphaComponent(CGFloat(min(0.9, opacity * 0.9)))
+            return UIColor.black.withAlphaComponent(CGFloat(min(0.85, opacity * 0.85)))
         })
     }
 
-    /// 原 Color.black.opacity(x) 的自适应版本：暗黑模式保持黑色叠加，浅色模式变为浅灰叠加（适合输入框/代码块底色）。
+    /// 自适应暗色叠加层：暗黑模式为黑色叠加，浅色模式为柔和浅灰底（适合输入框/代码块）。
     static func dynamicBlack(_ opacity: Double) -> Color {
         Color(uiColor: UIColor { trait in
             if trait.userInterfaceStyle == .dark {
                 return UIColor.black.withAlphaComponent(CGFloat(opacity))
             }
-            return UIColor.black.withAlphaComponent(CGFloat(opacity * 0.34))
+            return UIColor.black.withAlphaComponent(CGFloat(opacity * 0.20))
         })
     }
 

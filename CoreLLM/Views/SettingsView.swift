@@ -705,7 +705,7 @@ struct SettingsView: View {
                 HStack {
                     Text("CoreLLM").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textPrimary)
                     Spacer()
-                    Text("1.0 · llama.cpp b13171").font(.system(size: 9, design: .monospaced)).foregroundStyle(Theme.textTertiary)
+                    Text("1.0.1 · llama.cpp b13171").font(.system(size: 9, design: .monospaced)).foregroundStyle(Theme.textTertiary)
                 }
                 Text("本地推理优先；启用云端 API 后，聊天内容和 API Key 的使用会按所选服务商的条款处理。")
                     .font(.system(size: 10))

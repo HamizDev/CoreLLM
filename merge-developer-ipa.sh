@@ -20,8 +20,8 @@ PART1="CoreLLM-developer.ipa.part1"
 PART2="CoreLLM-developer.ipa.part2"
 OUT=${2:-CoreLLM-developer.ipa}
 
-EXPECT1="0cbdb23a66ab331576d1b485479362fc8bec7a2114cf3dd9c848b97ff6b8ec39"
-EXPECT2="d6d19cac238d75336be83e07c9e86d74f201e545f4e7eb6e9650a355998bd9ec"
+EXPECT1="c0153b1b105bdd307a06d28bba79e24816a97d7cdc81262513cf5246d8245f68"
+EXPECT2="5f0037ee43623a5e459ebb7153824d115f15a54b3c9c4aad2c907d1f7db7f98b"
 
 cd -- "$DIR"
 
@@ -51,14 +51,14 @@ if [ -n "$HASH1" ] && [ -n "$HASH2" ]; then
     echo "Error: SHA-256 mismatch for $PART1" >&2
     echo "  expected: $EXPECT1" >&2
     echo "  actual:   $HASH1" >&2
-    echo "The file may be incomplete or corrupted; re-download it from the v1.0.0 Release." >&2
+    echo "The file may be incomplete or corrupted; re-download it from the v1.0.1 Release." >&2
     exit 1
   fi
   if [ "$HASH2" != "$EXPECT2" ]; then
     echo "Error: SHA-256 mismatch for $PART2" >&2
     echo "  expected: $EXPECT2" >&2
     echo "  actual:   $HASH2" >&2
-    echo "The file may be incomplete or corrupted; re-download it from the v1.0.0 Release." >&2
+    echo "The file may be incomplete or corrupted; re-download it from the v1.0.1 Release." >&2
     exit 1
   fi
   echo "SHA-256 verification passed for part1 and part2."

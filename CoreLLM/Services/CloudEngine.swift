@@ -511,12 +511,44 @@ struct CloudSettings: Codable, Equatable {
     }
 
     var supportedServiceTiers: [String] {
+        if let listed = selectedModelInfo?.serviceTiers, !listed.isEmpty {
+            return listed
+        }
+        let id = effectiveModelID.lowercased()
         switch provider {
-        case .openai, .anthropic, .groq:
-            return selectedModelInfo?.serviceTiers ?? []
+        case .openai:
+            return ["priority", "flex"]
+        case .anthropic:
+            return ["fast"]
+        case .groq:
+            return ["flex"]
+        case .custom:
+            switch effectiveProtocol {
+            case .openAI, .openAIResponses:
+                if id.contains("claude") { return ["fast"] }
+                return ["priority", "flex"]
+            case .anthropic:
+                return ["fast"]
+            default:
+                return []
+            }
         default:
             return []
         }
+    }
+
+    /// 一键 Fast 模式对应的底层 service_tier / speed 字段（OpenAI/GPT 为 priority，Anthropic 为 fast）。
+    var fastTierValue: String? {
+        let tiers = supportedServiceTiers
+        if tiers.contains("priority") { return "priority" }
+        if tiers.contains("fast") { return "fast" }
+        if tiers.contains("ultrafast") { return "ultrafast" }
+        return nil
+    }
+
+    var isFastModeEnabled: Bool {
+        guard let fast = fastTierValue else { return false }
+        return activeServiceTier == fast
     }
 
     var activeServiceTier: String? {
@@ -1025,9 +1057,12 @@ final class CloudEngine: @unchecked Sendable {
                 body.removeValue(forKey: "max_tokens")
                 if model.hasPrefix("o") { body.removeValue(forKey: "temperature") }
             }
-            if let tier = settings.activeServiceTier,
-               settings.provider == .openai || settings.provider == .groq {
-                body["service_tier"] = tier
+            if let tier = settings.activeServiceTier {
+                if tier == "fast" && settings.effectiveModelID.lowercased().contains("claude") {
+                    body["speed"] = "fast"
+                } else {
+                    body["service_tier"] = tier
+                }
             }
             if !tools.isEmpty {
                 body["tools"] = tools.map {
