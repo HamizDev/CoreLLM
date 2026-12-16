@@ -8,6 +8,10 @@ struct ChatView: View {
     @Environment(AppState.self) private var app
     @State private var input = ""
     @State private var photoItem: PhotosPickerItem?
+    @State private var showPhotoPicker = false
+    @State private var isTakingPhoto = false
+    @State private var showComposerWorkspace = false
+    @Environment(\.accessibilityReduceMotion) private var reduceComposerMotion
     @State private var attachedImage: Data?
     @State private var attachedImageName: String?
     @State private var attachedFileText: String?
@@ -44,6 +48,7 @@ struct ChatView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             composer
         }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
         .fileImporter(isPresented: $showFileImporter,
                       allowedContentTypes: [.item],
                       allowsMultipleSelection: false) { result in
@@ -560,10 +565,10 @@ struct ChatView: View {
                 .padding(.horizontal, 6)
             }
 
-            if isReadingFile {
+            if isReadingFile || isTakingPhoto {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text(L10n.t("正在读取文件…"))
+                    Text(L10n.t(isTakingPhoto ? "正在处理照片…" : "正在读取文件…"))
                 }
                 .font(.caption)
                 .foregroundStyle(Theme.textSecondary)
@@ -581,95 +586,43 @@ struct ChatView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            attachmentPreview
-
-            permissionBar
-
-            HStack(alignment: .bottom, spacing: 9) {
-                TextField(L10n.t(inputPlaceholder), text: $input, axis: .vertical)
-                    .focused($focused)
-                    .font(.system(size: 15))
-                    .foregroundStyle(Theme.textPrimary)
-                    .tint(Theme.mint)
-                    .lineLimit(1...5)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 11)
-                    .background(
-                        RoundedRectangle(cornerRadius: 21, style: .continuous)
-                            .fill(Theme.dynamicWhite(0.055))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 21, style: .continuous)
-                                    .stroke(Theme.hairline, lineWidth: 1)
-                            )
-                    )
-                    .submitLabel(.send)
-                    .onSubmit { sendOrInterject() }
-
-                if focused {
-                    Button {
-                        focused = false
-                        Keyboard.dismiss()
-                    } label: {
-                        Image(systemName: "keyboard.chevron.compact.down")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Theme.textSecondary)
-                            .frame(width: 36, height: 36)
-                            .background(Circle().fill(Theme.dynamicWhite(0.055)))
-                            .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("收起键盘")
-                }
-
-                if app.chatBusy {
-                    Button {
-                        app.stop()
-                    } label: {
-                        Image(systemName: "stop.fill")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Theme.red)
-                            .frame(width: 36, height: 36)
-                            .background(Circle().fill(Theme.dynamicWhite(0.07)))
-                            .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.t("停止生成"))
-                }
-
-                Button {
-                    sendOrInterject()
-                } label: {
-                    Image(systemName: app.chatBusy ? "arrow.down.circle.fill" : "arrow.up")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(canSendInput ? Color.white : Theme.textTertiary)
-                        .frame(width: 42, height: 42)
-                        .background(
-                            Circle().fill(canSendInput ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.dynamicWhite(0.055)))
-                        )
-                        .overlay(
-                            Circle().stroke(canSendInput ? Color.clear : Theme.hairline, lineWidth: 1)
-                        )
-                }
-                .buttonStyle(.plain)
-                .disabled(!canSendInput)
-                .opacity(canSendInput ? 1 : 0.65)
-                .accessibilityLabel(L10n.t(app.chatBusy ? "插入对话" : "发送"))
+            if showComposerWorkspace || permissionsExpanded {
+                permissionBar
             }
 
-            attachmentButtons
-                .disabled(isReadingFile)
-
-            HStack(spacing: 8) {
-                MetricChip(icon: "memorychip", text: "\(Hardware.formatGB(Hardware.availableGB())) 可用")
-                MetricChip(icon: "thermometer.medium",
-                           text: Hardware.thermalText,
-                           color: Hardware.thermalState == .nominal ? Theme.textSecondary : Theme.amber)
-                Spacer()
-                Text(L10n.t(app.settings.useSystemModel ? "ANE · 系统调度" : "Metal · 本地"))
-                    .font(.system(size: 9, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Theme.textTertiary)
+            if app.settings.webAccessEnabled == true || app.chatAgentMode {
+                activeComposerModes
             }
-            .padding(.horizontal, 4)
+
+            HStack(alignment: .bottom, spacing: 8) {
+                composerToolsMenu
+
+                VStack(alignment: .leading, spacing: 5) {
+                    attachmentPreview
+                    HStack(alignment: .bottom, spacing: 5) {
+                        TextField(L10n.t(inputPlaceholder), text: $input, axis: .vertical)
+                            .focused($focused)
+                            .font(.body)
+                            .foregroundStyle(Theme.textPrimary)
+                            .tint(Theme.mint)
+                            .lineLimit(1...6)
+                            .padding(.vertical, 10)
+                            .frame(minHeight: 44)
+                            .accessibilityLabel(L10n.t("消息"))
+
+                        composerPrimaryAction
+                    }
+                }
+                .padding(.leading, 13)
+                .padding(.trailing, 5)
+                .padding(.vertical, 4)
+                .background(Theme.dynamicWhite(0.055), in: RoundedRectangle(cornerRadius: 25))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 25)
+                        .strokeBorder(Theme.hairline, lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
+            }
         }
         .padding(.horizontal, 14)
         .padding(.top, 10)
@@ -703,14 +656,12 @@ struct ChatView: View {
     }
 
     private var inputPlaceholder: String {
-        if app.chatBusy {
-            return "可直接插话，发送会打断当前输出…"
-        }
-        return app.chatAgentMode ? "让 Agent 在工作区执行…" : "问点什么…"
+        if app.chatBusy { return "输入新消息…" }
+        return app.chatAgentMode ? "给 Agent 发消息…" : "发消息…"
     }
 
     private var canSendInput: Bool {
-        guard !isReadingFile else { return false }
+        guard !isReadingFile, !isTakingPhoto else { return false }
         return !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || attachedImage != nil
             || attachedFileText != nil
@@ -961,54 +912,169 @@ struct ChatView: View {
         }
     }
 
-    private var attachmentButtons: some View {
-        HStack(spacing: 8) {
-            PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
-                attachmentLabel("图片", icon: "photo.on.rectangle")
+    private func attachCameraPhoto() {
+        guard !isReadingFile, !isTakingPhoto else { return }
+        focused = false
+        fileImportError = nil
+        isTakingPhoto = true
+        Task { @MainActor in
+            defer { isTakingPhoto = false }
+            do {
+                let data = try await SystemTools.shared.capturePhoto()
+                guard let photo = UIImage(data: data),
+                      let jpeg = GPURender.downscaleJPEG(photo, maxDimension: 1280, quality: 0.82) else {
+                    fileImportError = L10n.t("无法读取这张照片")
+                    return
+                }
+                attachedImage = jpeg
+                attachedImageName = "照片.jpg"
+                attachedFileText = nil
+                attachedFileName = nil
+                fileImportTruncated = false
+            } catch SystemToolError.failed(let reason) where reason == "用户取消了拍照" {
+                // Keep the current draft and attachment on cancellation.
+            } catch {
+                fileImportError = error.localizedDescription
             }
-            Button {
-                guard !isReadingFile else { return }
-                focused = false
-                fileImportError = nil
-                showFileImporter = true
-            } label: {
-                attachmentLabel("文件", icon: "doc.badge.plus")
-            }
-            .buttonStyle(.plain)
-            Button {
-                app.settings.webAccessEnabled.toggle()
-            } label: {
-                attachmentLabel(app.settings.webAccessEnabled ? "联网开" : "联网",
-                                icon: "globe")
-            }
-            .buttonStyle(.plain)
-            Button {
-                showSkills = true
-            } label: {
-                attachmentLabel("技能", icon: "sparkles")
-            }
-            .buttonStyle(.plain)
-            Spacer()
-            Text(L10n.t(app.cloud.enabled
-                 ? (app.cloud.supportsVision ? "云端视觉已启用" : "当前云端模型不支持图片")
-                 : "图片需视觉组件"))
-                .font(.system(size: 8.5))
-                .foregroundStyle(app.cloud.enabled && !app.cloud.supportsVision ? Theme.amber : Theme.textTertiary)
         }
-        .padding(.horizontal, 4)
     }
 
-    private func attachmentLabel(_ title: String, icon: String) -> some View {
-        Label(L10n.t(title), systemImage: icon)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(Theme.textSecondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Capsule().fill(Theme.dynamicWhite(0.04)))
-            .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
+    private var composerToolsMenu: some View {
+        Menu {
+            Section(L10n.t("添加附件")) {
+                Button {
+                    focused = false
+                    photoItem = nil
+                    showPhotoPicker = true
+                } label: {
+                    Label(L10n.t("照片"), systemImage: "photo.on.rectangle")
+                }
+                Button {
+                    attachCameraPhoto()
+                } label: {
+                    Label(L10n.t("拍照"), systemImage: "camera")
+                }
+                .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
+                Button {
+                    guard !isReadingFile else { return }
+                    focused = false
+                    fileImportError = nil
+                    showFileImporter = true
+                } label: {
+                    Label(L10n.t("文件"), systemImage: "folder")
+                }
+            }
+
+            Section(L10n.t("工具")) {
+                Button {
+                    app.settings.webAccessEnabled.toggle()
+                } label: {
+                    Label(L10n.t(app.settings.webAccessEnabled == true ? "关闭联网" : "联网搜索"),
+                          systemImage: "globe")
+                }
+                Button {
+                    focused = false
+                    showSkills = true
+                } label: {
+                    Label(L10n.t("技能"), systemImage: "sparkles")
+                }
+                Button {
+                    withAnimation(reduceComposerMotion ? nil : .easeInOut(duration: 0.18)) {
+                        showComposerWorkspace.toggle()
+                        if !showComposerWorkspace { permissionsExpanded = false }
+                    }
+                } label: {
+                    Label(L10n.t(showComposerWorkspace ? "隐藏工作区选项" : "工作区与 Agent"),
+                          systemImage: "square.stack")
+                }
+            }
+
+            if app.cloud.enabled || focused || app.chatBusy {
+                Section {
+                    if app.cloud.enabled {
+                        Button {
+                            focused = false
+                            showChatControls = true
+                        } label: {
+                            Label(L10n.t("对话设置"), systemImage: "slider.horizontal.3")
+                        }
+                    }
+                    if focused {
+                        Button {
+                            focused = false
+                            Keyboard.dismiss()
+                        } label: {
+                            Label(L10n.t("收起键盘"), systemImage: "keyboard.chevron.compact.down")
+                        }
+                    }
+                    if app.chatBusy {
+                        Button(role: .destructive) { app.stop() } label: {
+                            Label(L10n.t("停止生成"), systemImage: "stop.fill")
+                        }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .frame(width: 44, height: 44)
+                .background(Theme.dynamicWhite(0.055), in: Circle())
+                .overlay { Circle().strokeBorder(Theme.hairline, lineWidth: 1).allowsHitTesting(false) }
+        }
+        .padding(.bottom, 3)
+        .disabled(isReadingFile || isTakingPhoto)
+        .accessibilityLabel(L10n.t("添加附件或工具"))
     }
+
+    private var activeComposerModes: some View {
+        HStack(spacing: 7) {
+            if app.settings.webAccessEnabled == true {
+                Button {
+                    app.settings.webAccessEnabled = false
+                } label: {
+                    Label(L10n.t("联网"), systemImage: "globe")
+                }
+                .accessibilityHint(L10n.t("点按关闭联网"))
+            }
+            if app.chatAgentMode {
+                Button {
+                    app.chatAgentMode = false
+                } label: {
+                    Label("Agent", systemImage: "sparkles")
+                }
+                .accessibilityHint(L10n.t("点按关闭 Agent"))
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.caption)
+        .foregroundStyle(Theme.mint)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 5)
+    }
+
+    private var composerPrimaryAction: some View {
+        let shouldStop = app.chatBusy && !canSendInput
+        let enabled = shouldStop || canSendInput
+        return Button {
+            if shouldStop { app.stop() } else { sendOrInterject() }
+        } label: {
+            Image(systemName: shouldStop ? "stop.fill" : "arrow.up")
+                .font(.system(size: 16, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(enabled ? Color.white : Theme.textTertiary)
+                .frame(width: 36, height: 36)
+                .background(enabled ? AnyShapeStyle(Theme.accentGradient)
+                                    : AnyShapeStyle(Theme.dynamicWhite(0.06)), in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .animation(reduceComposerMotion ? nil : .easeInOut(duration: 0.18), value: shouldStop)
+        .accessibilityLabel(L10n.t(shouldStop ? "停止生成" : app.chatBusy ? "插入对话" : "发送"))
+    }
+
 }
 
 // MARK: - Empty state
