@@ -68,7 +68,7 @@ final class TerminalSession {
         if first == "pkg" || first == "pkg-ashell" || first == "apkg" { return 600 }
         if first == "swiftc" || first == "swift" { return 180 }
         if first == "xcrun" || first == "xcodebuild" { return 240 }
-        if first == "peakdebug" || first == "peakdbg" || first == "iosdebug" { return 320 }
+        if first == "coredebug" || first == "coredbg" || first == "peakdebug" || first == "peakdbg" || first == "iosdebug" { return 320 }
         let slow: Set<String> = [
             "clang", "clang++", "wasm-ld", "lld", "ffmpeg", "ffprobe", "pip", "pip3",
             "pkg", "apt", "apt-get", "dpkg", "dpkg-deb", "curl", "wget", "ssh", "scp", "sftp",

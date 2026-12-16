@@ -6,8 +6,8 @@ extension DeveloperTools {
     static var peakDebugHelp: String {
         L10n.pick(
             zh: """
-            peakdebug · CoreLLM 本机调试命令（Xcode devicectl 风格，基于 BariStore 设备会话）
-            用法：peakdebug <command> [args]
+            coredebug · CoreLLM 本机调试命令（Xcode devicectl 风格，基于 BariStore 设备会话）
+            用法：coredebug <command> [args]
               doctor                         综合诊断：Wi-Fi、回环 VPN、配对、隧道、RSD 服务、开发者模式
               vpn / status                   Wi-Fi / 回环 VPN（10.7.0.1 反射）状态；status 输出 JSON
               pair                           命令行本机配对（更推荐在「调试」页使用，支持 PiP 与通知配对码）
@@ -42,8 +42,8 @@ extension DeveloperTools {
               codesign -d --entitlements :- / ldid -e / plistutil / r2 / rabin2 / rahash2 / ipsw / adb。
             """,
             en: """
-            peakdebug · CoreLLM on-device debugging commands (Xcode devicectl style, based on BariStore device sessions)
-            Usage: peakdebug <command> [args]
+            coredebug · CoreLLM on-device debugging commands (Xcode devicectl style, based on BariStore device sessions)
+            Usage: coredebug <command> [args]
               doctor                         full diagnostics: Wi-Fi, loopback VPN, pairing, tunnel, RSD services, developer mode
               vpn / status                   Wi-Fi / loopback VPN (10.7.0.1 reflection) status; status prints JSON
               pair                           command-line on-device pairing (prefer the Debug page, which supports PiP and notification codes)
@@ -127,7 +127,7 @@ extension DeveloperTools {
         "idevicebackup2", "plistutil", "frida", "frida-ps", "frida-trace", "frida-ls-devices", "frida-kill",
         "objection", "cycript", "r2", "radare2", "rabin2", "rahash2", "radiff2", "rafind2", "rasm2",
         "class-dump", "ldid", "otool", "nm", "strings", "lipo", "size", "codesign", "zsign", "jtool2", "debugserver",
-        "lldb", "peakdebug", "peakdbg", "iosdebug", "xcrun", "xcodebuild", "xcode-select", "swift", "swiftc", "actool",
+        "lldb", "coredebug", "coredbg", "peakdebug", "peakdbg", "iosdebug", "xcrun", "xcodebuild", "xcode-select", "swift", "swiftc", "actool",
         "ld64.lld", "man", "apropos", "whatis",
         "mandoc", "mandocdb", "ifconfig", "ping", "ping6", "telnet", "rlogin", "rsh", "rcp", "sha256",
         "df", "date", "uname", "whoami", "id", "chmod", "chown", "chgrp", "chflags", "touch", "mkdir",
@@ -223,26 +223,26 @@ extension DeveloperTools {
         case "apps", "applist":
             return await runBari(["apps"] + rest, timeout: 120)
         case "launch":
-            guard !rest.isEmpty else { return L10n.pick(zh: "用法：peakdebug launch <bundleID> [参数...]", en: "Usage: peakdebug launch <bundleID> [args...]") }
+            guard !rest.isEmpty else { return L10n.pick(zh: "用法：coredebug launch <bundleID> [参数...]", en: "Usage: coredebug launch <bundleID> [args...]") }
             return await runBari(["launch"] + rest, timeout: 120)
         case "install":
-            guard let raw = rest.first else { return L10n.pick(zh: "用法：peakdebug install <file.ipa>", en: "Usage: peakdebug install <file.ipa>") }
+            guard let raw = rest.first else { return L10n.pick(zh: "用法：coredebug install <file.ipa>", en: "Usage: coredebug install <file.ipa>") }
             return await runBari(["install", rawTerminalPath(raw, cwd: cwd)] + Array(rest.dropFirst()), timeout: 300)
         case "uninstall":
-            guard !rest.isEmpty else { return L10n.pick(zh: "用法：peakdebug uninstall <bundleID>", en: "Usage: peakdebug uninstall <bundleID>") }
+            guard !rest.isEmpty else { return L10n.pick(zh: "用法：coredebug uninstall <bundleID>", en: "Usage: coredebug uninstall <bundleID>") }
             return await runBari(["uninstall"] + rest, timeout: 120)
         case "profile":
-            guard let raw = rest.first else { return L10n.pick(zh: "用法：peakdebug profile <file.mobileprovision>", en: "Usage: peakdebug profile <file.mobileprovision>") }
+            guard let raw = rest.first else { return L10n.pick(zh: "用法：coredebug profile <file.mobileprovision>", en: "Usage: coredebug profile <file.mobileprovision>") }
             return await runBari(["profile", rawTerminalPath(raw, cwd: cwd)] + Array(rest.dropFirst()), timeout: 120)
         case "lsapp", "ls":
             return await runBari(["lsapp"] + rest, timeout: 120)
         case "pull":
-            guard rest.count >= 3 else { return L10n.pick(zh: "用法：peakdebug pull <bundleID> <设备路径> <本地路径> [--docs]", en: "Usage: peakdebug pull <bundleID> <device-path> <local-path> [--docs]") }
+            guard rest.count >= 3 else { return L10n.pick(zh: "用法：coredebug pull <bundleID> <设备路径> <本地路径> [--docs]", en: "Usage: coredebug pull <bundleID> <device-path> <local-path> [--docs]") }
             var mapped = rest
             mapped[2] = rawTerminalPath(mapped[2], cwd: cwd)
             return await runBari(["pull"] + mapped, timeout: 150)
         case "push":
-            guard rest.count >= 3 else { return L10n.pick(zh: "用法：peakdebug push <bundleID> <本地路径> <设备路径> [--docs]", en: "Usage: peakdebug push <bundleID> <local-path> <device-path> [--docs]") }
+            guard rest.count >= 3 else { return L10n.pick(zh: "用法：coredebug push <bundleID> <本地路径> <设备路径> [--docs]", en: "Usage: coredebug push <bundleID> <local-path> <device-path> [--docs]") }
             var mapped = rest
             mapped[1] = rawTerminalPath(mapped[1], cwd: cwd)
             return await runBari(["push"] + mapped, timeout: 180)
@@ -255,9 +255,9 @@ extension DeveloperTools {
         case "deletepair":
             return await runBari(["deletepair"], timeout: 25)
         case "clash", "vpnconfig":
-            return L10n.pick(zh: "回环 VPN（推荐 LocalDevVPN）：打开 LocalDevVPN 并连接即可，然后在终端运行 `peakdebug vpn` 或 `peakdebug status` 检测 10.7.0.1 反射。\n备选 Clash Mi 回环配置：https://barismd.github.io/BariStore/loopback.yaml（或点「调试」页的「添加到 Clash Mi」）。", en: "Loopback VPN (LocalDevVPN recommended): open and connect LocalDevVPN, then run `peakdebug vpn` or `peakdebug status` to check 10.7.0.1 reflection.\nAlternative Clash Mi loopback config: https://barismd.github.io/BariStore/loopback.yaml (or tap \"Add to Clash Mi\" on the Debug page).")
+            return L10n.pick(zh: "回环 VPN（推荐 LocalDevVPN）：打开 LocalDevVPN 并连接即可，然后在终端运行 `coredebug vpn` 或 `coredebug status` 检测 10.7.0.1 反射。\n备选支持 loopback-address 的代理配置：https://barismd.github.io/BariStore/loopback.yaml。", en: "Loopback VPN (LocalDevVPN recommended): open and connect LocalDevVPN, then run `coredebug vpn` or `coredebug status` to check 10.7.0.1 reflection.\nAlternative loopback config: https://barismd.github.io/BariStore/loopback.yaml.")
         default:
-            return L10n.pick(zh: "peakdebug: 未知子命令 \(sub)\n\n", en: "peakdebug: unknown subcommand \(sub)\n\n") + peakDebugHelp
+            return L10n.pick(zh: "coredebug: 未知子命令 \(sub)\n\n", en: "coredebug: unknown subcommand \(sub)\n\n") + peakDebugHelp
         }
     }
 

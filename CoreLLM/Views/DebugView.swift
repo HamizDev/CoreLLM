@@ -237,7 +237,7 @@ struct DebugView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if bridge.pairState == "paired" && !bridge.isPairing {
-                Text("配对完成，pairing.plist 已保存；现在可以连接回环 VPN 并使用 xcrun devicectl / peakdebug 命令。")
+                Text("配对完成，pairing.plist 已保存；现在可以连接回环 VPN 并使用 xcrun devicectl / coredebug 命令。")
                     .font(.system(size: 10.5))
                     .foregroundStyle(Theme.mint)
             }
@@ -446,11 +446,11 @@ struct DebugView: View {
                 debugCommandRow("xcrun devicectl device install app <path.ipa>", "通过 AFC + installation_proxy 安装已签名 IPA")
                 debugCommandRow("xcrun devicectl device uninstall app <bundleID>", "卸载指定 App")
                 debugCommandRow("xcrun devicectl device copy from|to ...", "在 App 数据容器与本地之间取回/推送文件")
-                debugCommandRow("peakdebug lsapp <bundleID> [path] [--docs]", "列出 App 容器或 Documents 目录")
-                debugCommandRow("peakdebug pull/push <bundleID> ...", "读写 App 容器内文件（house_arrest + AFC）")
-                debugCommandRow("peakdebug profile <file.mobileprovision>", "通过 misagent 安装描述文件")
-                debugCommandRow("peakdebug doctor / services / vpn / pair", "综合诊断、RSD 服务列表、回环 VPN 检测、命令行配对")
-                debugCommandRow("xcrun devicectl device info details --json", "输出机器可读 JSON（peakdebug info --json 同义）")
+                debugCommandRow("coredebug lsapp <bundleID> [path] [--docs]", "列出 App 容器或 Documents 目录")
+                debugCommandRow("coredebug pull/push <bundleID> ...", "读写 App 容器内文件（house_arrest + AFC）")
+                debugCommandRow("coredebug profile <file.mobileprovision>", "通过 misagent 安装描述文件")
+                debugCommandRow("coredebug doctor / services / vpn / pair", "综合诊断、RSD 服务列表、回环 VPN 检测、命令行配对")
+                debugCommandRow("xcrun devicectl device info details --json", "输出机器可读 JSON（coredebug info --json 同义）")
             }
 
             Text("逆向/静态分析命令（终端内置）：class-dump <Mach-O>、otool -L|-h、nm、strings、lipo -info、codesign -d --entitlements :-、ldid -e、plistutil、r2 -qc iI|iz|is、rabin2、rahash2、ipsw info/extract、adb、file。xcodebuild -version 提供兼容入口；手机内无法编译完整 iOS App（缺少完整 iOS SDK/签名链），但可运行 clang(wasm)、逆向分析与本机调试。")
@@ -508,7 +508,7 @@ struct DebugView: View {
             workflowRow(3, "回到本页点「开始本机配对」→ 切到系统设置点按「与 CoreLLM 配对」→ 输入通知/剪贴板中的 6 位配对码。配对期间 PiP 画中画保持后台运行。")
             workflowRow(4, "回到本页点「检测回环 VPN」确认状态为通过。")
             workflowRow(5, "打开 设置 → 后台运行（画中画悬浮窗）开关，让本地模型推理 / 云端请求 / Agent 在后台继续运行。")
-            workflowRow(6, "在 工作区 → 终端 或 SSH 中运行 xcrun devicectl / peakdebug 命令调试本机 App，或让 Agent 调用这些命令。")
+            workflowRow(6, "在 工作区 → 终端 或 SSH 中运行 xcrun devicectl / coredebug 命令调试本机 App，或让 Agent 调用这些命令。")
             HStack(spacing: 8) {
                 Button {
                     app.selectedTab = 3

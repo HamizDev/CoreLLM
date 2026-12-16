@@ -471,7 +471,7 @@ def cmd_apps(args):
 
 def cmd_launch(args):
     if not args.bundle_id:
-        print("用法：peakdebug launch <bundleID> [参数...]")
+        print("用法：coredebug launch <bundleID> [参数...]")
         return 2
     from baristore.device import jit
     record, sess = _open_session()
@@ -485,7 +485,7 @@ def cmd_launch(args):
 
 def cmd_install(args):
     if not args.path:
-        print("用法：peakdebug install <file.ipa>")
+        print("用法：coredebug install <file.ipa>")
         return 2
     path = os.path.abspath(os.path.expanduser(args.path))
     if not os.path.isfile(path):
@@ -504,7 +504,7 @@ def cmd_install(args):
 
 def cmd_uninstall(args):
     if not args.bundle_id:
-        print("用法：peakdebug uninstall <bundleID>")
+        print("用法：coredebug uninstall <bundleID>")
         return 2
     record, sess = _open_session()
     try:
@@ -517,7 +517,7 @@ def cmd_uninstall(args):
 
 def cmd_profile(args):
     if not args.path:
-        print("用法：peakdebug profile <file.mobileprovision>")
+        print("用法：coredebug profile <file.mobileprovision>")
         return 2
     path = os.path.abspath(os.path.expanduser(args.path))
     with open(path, "rb") as f:
@@ -533,7 +533,7 @@ def cmd_profile(args):
 
 def cmd_lsapp(args):
     if not args.bundle_id:
-        print("用法：peakdebug lsapp <bundleID> [路径] [--docs]")
+        print("用法：coredebug lsapp <bundleID> [路径] [--docs]")
         return 2
     record, sess = _open_session()
     try:
@@ -551,7 +551,7 @@ def cmd_lsapp(args):
 
 def cmd_pull(args):
     if not (args.bundle_id and args.remote and args.local):
-        print("用法：peakdebug pull <bundleID> <设备内路径> <本地路径> [--docs]")
+        print("用法：coredebug pull <bundleID> <设备内路径> <本地路径> [--docs]")
         return 2
     record, sess = _open_session()
     try:
@@ -572,7 +572,7 @@ def cmd_pull(args):
 
 def cmd_push(args):
     if not (args.bundle_id and args.local and args.remote):
-        print("用法：peakdebug push <bundleID> <本地路径> <设备内路径> [--docs]")
+        print("用法：coredebug push <bundleID> <本地路径> <设备内路径> [--docs]")
         return 2
     local = os.path.abspath(os.path.expanduser(args.local))
     size = os.path.getsize(local)

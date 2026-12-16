@@ -1866,7 +1866,7 @@
 "配对失败" = "配对失败";
 "未开始配对" = "未开始配对";
 "请在设备上输入上方 6 位配对码（最多 3 次；错误后设备再次点按会生成新配对码）。配对码已复制到剪贴板并发送通知。" = "请在设备上输入上方 6 位配对码（最多 3 次；错误后设备再次点按会生成新配对码）。配对码已复制到剪贴板并发送通知。";
-"配对完成，pairing.plist 已保存；现在可以连接回环 VPN 并使用 xcrun devicectl / peakdebug 命令。" = "配对完成，pairing.plist 已保存；现在可以连接回环 VPN 并使用 xcrun devicectl / peakdebug 命令。";
+"配对完成，pairing.plist 已保存；现在可以连接回环 VPN 并使用 xcrun devicectl / coredebug 命令。" = "配对完成，pairing.plist 已保存；现在可以连接回环 VPN 并使用 xcrun devicectl / coredebug 命令。";
 "配对成功：\\(pairPeer.isEmpty ? \"iOS 设备\" : pairPeer)" = "配对成功：\\(pairPeer.isEmpty ? \"iOS 设备\" : pairPeer)";
 "配对失败，请检查 Wi-Fi、本地网络权限与开发者模式后重试" = "配对失败，请检查 Wi-Fi、本地网络权限与开发者模式后重试";
 "未检测到本地网络广播发送：请到 系统设置 → 隐私与安全性 → 本地网络 中允许 CoreLLM，并确认已连接 Wi-Fi。" = "未检测到本地网络广播发送：请到 系统设置 → 隐私与安全性 → 本地网络 中允许 CoreLLM，并确认已连接 Wi-Fi。";
@@ -1922,7 +1922,7 @@
 "读写 App 容器内文件（house_arrest + AFC）" = "读写 App 容器内文件（house_arrest + AFC）";
 "通过 misagent 安装描述文件" = "通过 misagent 安装描述文件";
 "综合诊断、RSD 服务列表、回环 VPN 检测、命令行配对" = "综合诊断、RSD 服务列表、回环 VPN 检测、命令行配对";
-"输出机器可读 JSON（peakdebug info --json 同义）" = "输出机器可读 JSON（peakdebug info --json 同义）";
+"输出机器可读 JSON（coredebug info --json 同义）" = "输出机器可读 JSON（coredebug info --json 同义）";
 "逆向/静态分析命令（终端内置）：class-dump <Mach-O>、otool -L|-h、nm、strings、lipo -info、codesign -d --entitlements :-、ldid -e、plistutil、r2 -qc iI|iz|is、rabin2、rahash2、ipsw info/extract、adb、file。xcodebuild -version 提供兼容入口；手机内无法编译完整 iOS App（缺少完整 iOS SDK/签名链），但可运行 clang(wasm)、逆向分析与本机调试。" = "逆向/静态分析命令（终端内置）：class-dump <Mach-O>、otool -L|-h、nm、strings、lipo -info、codesign -d --entitlements :-、ldid -e、plistutil、r2 -qc iI|iz|is、rabin2、rahash2、ipsw info/extract、adb、file。xcodebuild -version 提供兼容入口；手机内无法编译完整 iOS App（缺少完整 iOS SDK/签名链），但可运行 clang(wasm)、逆向分析与本机调试。";
 "仅手机运行大模型 + 本机调试流程" = "仅手机运行大模型 + 本机调试流程";
 "连接 Wi-Fi；打开 LocalDevVPN 并连接（或在 Clash Mi 中添加回环配置 tun.loopback-address: 10.7.0.1 后连接）。" = "连接 Wi-Fi；打开 LocalDevVPN 并连接（或在 Clash Mi 中添加回环配置 tun.loopback-address: 10.7.0.1 后连接）。";
@@ -1930,7 +1930,7 @@
 "回到本页点「开始本机配对」→ 切到系统设置点按「与 CoreLLM 配对」→ 输入通知/剪贴板中的 6 位配对码。配对期间 PiP 画中画保持后台运行。" = "回到本页点「开始本机配对」→ 切到系统设置点按「与 CoreLLM 配对」→ 输入通知/剪贴板中的 6 位配对码。配对期间 PiP 画中画保持后台运行。";
 "回到本页点「检测回环 VPN」确认状态为通过。" = "回到本页点「检测回环 VPN」确认状态为通过。";
 "打开 设置 → 后台运行（画中画悬浮窗）开关，让本地模型推理 / 云端请求 / Agent 在后台继续运行。" = "打开 设置 → 后台运行（画中画悬浮窗）开关，让本地模型推理 / 云端请求 / Agent 在后台继续运行。";
-"在 工作区 → 终端 或 SSH 中运行 xcrun devicectl / peakdebug 命令调试本机 App，或让 Agent 调用这些命令。" = "在 工作区 → 终端 或 SSH 中运行 xcrun devicectl / peakdebug 命令调试本机 App，或让 Agent 调用这些命令。";
+"在 工作区 → 终端 或 SSH 中运行 xcrun devicectl / coredebug 命令调试本机 App，或让 Agent 调用这些命令。" = "在 工作区 → 终端 或 SSH 中运行 xcrun devicectl / coredebug 命令调试本机 App，或让 Agent 调用这些命令。";
 "前往设置开启后台 PiP" = "前往设置开启后台 PiP";
 "打开工作区终端" = "打开工作区终端";
 "后台运行（画中画悬浮窗）" = "后台运行（画中画悬浮窗）";

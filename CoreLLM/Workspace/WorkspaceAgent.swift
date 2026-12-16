@@ -1660,7 +1660,7 @@ final class WorkspaceAgent {
         case "plist_editor": return "viewer"
         case "zip_view", "zip_browser": return "viewer"
         case "reverse_engineer", "analyze_binary", "macho", "binary_analysis", "inspect_binary", "class_dump": return "reverse"
-        case "device_debug", "xcode_debug", "devicectl", "peakdebug", "iosdebug", "on_device_debug": return "ios_debug"
+        case "device_debug", "xcode_debug", "devicectl", "coredebug", "peakdebug", "iosdebug", "on_device_debug": return "ios_debug"
         case "whereis", "command_path", "find_command", "command_which": return "which"
         case "pdf", "extract_pdf", "pdf_extract": return "pdf_text"
         case "resize_image", "image_scale": return "image_resize"
@@ -2479,7 +2479,7 @@ final class WorkspaceAgent {
         - 需要最新信息或网页正文时使用 search / fetch：search 可一次传多个 queries；关键结论请用 Markdown 链接引用来源 URL；fetch 内容不足或提示需要 JavaScript 时可改用 webview。
         - 需要查看图片、媒体、plist、SQLite、ZIP、网页或二进制文件时优先用 viewer 工具：它使用文件管理器同款内置查看器；action=open 弹出对应查看器并返回摘要，action=read 只返回内容摘要。
         - 逆向/二进制分析用 reverse 工具：info/macho 查看 Mach-O 头与架构，symbols/nm 读取符号，dylibs 查看依赖库，classes 提取 Objective-C 类名，entitlements 读取权限，strings/search 查找字符串或 hex，plist/hash/hex 解析数据；终端同样可用 class-dump、otool、nm、strings、lipo、codesign -d --entitlements :-、ldid -e、r2/rabin2/rahash2、plistutil、ipsw、adb 等。
-        - 本机 iOS 调试可用 ios_debug 工具（action=status/vpn/doctor/devices/info/apps/launch/install/uninstall/lsapp/pull/push/profile）或在终端运行 xcrun devicectl / peakdebug 命令；需 Developer 版并已完成本机配对 + 回环 VPN。
+        - 本机 iOS 调试可用 ios_debug 工具（action=status/vpn/doctor/devices/info/apps/launch/install/uninstall/lsapp/pull/push/profile）或在终端运行 xcrun devicectl / coredebug 命令；需 Developer 版并已完成本机配对 + 回环 VPN。
         - 需要确认某个命令是否存在/路径时可用 which 工具（command 或 commands），也可在终端直接运行 `which <cmd>`；不要反复猜测工具是否可用。
         - 如果任务生成/修改/导出交付文件，final 回答末尾添加「交付文件」小节，每条写成 `- 文件名：一句说明`；应用会自动在回答下方渲染带打开方式按钮的文件卡片。不要把临时脚本、中间文件列进交付文件。
         - terminal 命令会在超时后自动终止并返回已有输出与超时提示（普通命令默认 20 秒，编译/联网/包管理等默认 75 秒；可用 timeout 参数指定 3–300 秒）；不要运行交互式或前台常驻命令（vim、top、交互式 python/perl、前台 http.server 等），需要后台服务请用短命令或加 timeout。

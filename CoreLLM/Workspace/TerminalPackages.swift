@@ -296,7 +296,7 @@ enum DeveloperTools {
             return debugCompat(command: command, args: args)
         case "watch":
             return L10n.pick(zh: "watch: 行式终端不支持全屏刷新；可用 `while true; do <cmd>; sleep 2; done`（注意设置超时或按停止）。", en: "watch: line-oriented terminals do not support full-screen refresh; use `while true; do <cmd>; sleep 2; done` instead (set a timeout or press stop).")
-        case "peakdebug", "peakdbg", "iosdebug":
+        case "coredebug", "coredbg", "peakdebug", "peakdbg", "iosdebug":
             return await deviceDebugCLI(args: args, cwd: cwd, timeout: timeout)
         case "xcrun":
             return await IOSBuildChain.xcrun(args: args, cwd: cwd, timeout: timeout)
