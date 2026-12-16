@@ -1035,8 +1035,10 @@ private struct MessageRow: View, Equatable {
         let rSteps = rhs.message.toolSteps
         return lSteps?.count == rSteps?.count && lSteps?.last == rSteps?.last
     }
-    @State private var reasoningExpanded = false
-    @State private var toolsExpanded = false
+    @State private var reasoningExpanded = true
+    @State private var toolsExpanded = true
+    @State private var userToggledReasoning = false
+    @State private var userToggledTools = false
     @State private var selectingText = false
 
     /// 旧的思考/原始模型输出步骤不再放进工具调用卡片；仅保留真实工具调用、结果与错误。
@@ -1048,6 +1050,25 @@ private struct MessageRow: View, Equatable {
         let calls = visibleSteps.filter { $0.kind == "tool" }.count
         if calls > 0 { return calls }
         return visibleSteps.filter { $0.kind == "result" }.count
+    }
+
+    private var liveActivityLabel: String? {
+        guard message.isStreaming else { return nil }
+        if let last = visibleSteps.last {
+            if last.kind == "tool" {
+                return L10n.t("正在执行 · \(last.title)")
+            }
+            if last.kind == "result" {
+                return L10n.t("正在分析结果…")
+            }
+        }
+        if !message.reasoning.isEmpty && message.content.isEmpty {
+            return L10n.t("正在深度思考…")
+        }
+        if message.content.isEmpty {
+            return L10n.t("正在思考与规划…")
+        }
+        return L10n.t("正在输出…")
     }
 
     var body: some View {
@@ -1097,68 +1118,108 @@ private struct MessageRow: View, Equatable {
                     Text("CoreLLM")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Theme.textSecondary)
-                    if message.isStreaming && message.content.isEmpty && message.reasoning.isEmpty {
-                        ThinkingDots()
+                    if let activity = liveActivityLabel {
+                        HStack(spacing: 4) {
+                            ThinkingDots()
+                            Text(activity)
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .foregroundStyle(Theme.mint)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Theme.mint.opacity(0.10)))
                     }
                     Spacer()
                 }
+                .onAppear {
+                    let defaultExpand = app.settings.alwaysExpandThinking ?? true
+                    if !userToggledReasoning { reasoningExpanded = defaultExpand || message.isStreaming }
+                    if !userToggledTools { toolsExpanded = defaultExpand || message.isStreaming }
+                }
+                .onChange(of: message.isStreaming) { _, streaming in
+                    if streaming {
+                        if !userToggledReasoning { reasoningExpanded = true }
+                        if !userToggledTools { toolsExpanded = true }
+                    }
+                }
 
                 if !message.reasoning.isEmpty {
-                    DisclosureGroup(isExpanded: $reasoningExpanded) {
+                    DisclosureGroup(isExpanded: Binding(
+                        get: { reasoningExpanded },
+                        set: { userToggledReasoning = true; reasoningExpanded = $0 }
+                    )) {
                         Text(message.reasoning)
                             .font(.system(size: 12.5))
                             .foregroundStyle(Theme.textSecondary)
-                            .lineSpacing(3)
+                            .lineSpacing(3.5)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, 6)
                             .textSelection(.enabled)
                     } label: {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 6) {
                             Image(systemName: "sparkles")
                                 .font(.system(size: 9, weight: .semibold))
                             Text(L10n.t(message.isStreaming && message.content.isEmpty ? "思考中…" : "思考过程"))
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(size: 11, weight: .semibold))
                             Text(L10n.t("\(message.reasoning.count) 字"))
                                 .font(.system(size: 9, design: .monospaced))
                                 .foregroundStyle(Theme.textTertiary)
+                            Spacer(minLength: 4)
+                            Button {
+                                UIPasteboard.general.string = message.reasoning
+                                app.banner = "已复制思考过程"
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(Theme.textTertiary)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .foregroundStyle(Theme.textTertiary)
+                        .foregroundStyle(Theme.mint)
                     }
-                    .tint(Theme.textTertiary)
+                    .tint(Theme.mint)
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
+                    .padding(.vertical, 8)
                     .background(
                         RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .fill(Theme.dynamicWhite(0.028))
+                            .fill(Theme.dynamicWhite(0.032))
+                            .overlay(RoundedRectangle(cornerRadius: 11).stroke(Theme.hairline, lineWidth: 1))
                     )
                 }
 
                 if !visibleSteps.isEmpty {
-                    DisclosureGroup(isExpanded: $toolsExpanded) {
-                        VStack(alignment: .leading, spacing: 5) {
+                    DisclosureGroup(isExpanded: Binding(
+                        get: { toolsExpanded },
+                        set: { userToggledTools = true; toolsExpanded = $0 }
+                    )) {
+                        VStack(alignment: .leading, spacing: 7) {
                             if visibleSteps.count > 300 {
                                 Text(L10n.t("仅显示最近 300 步（共 \(visibleSteps.count) 步）"))
                                     .font(.system(size: 9, design: .monospaced))
                                     .foregroundStyle(Theme.textTertiary)
                             }
-                            ForEach(Array(visibleSteps.suffix(300).enumerated()), id: \.offset) { _, step in
+                            ForEach(Array(visibleSteps.suffix(300).enumerated()), id: \.offset) { idx, step in
                                 HStack(alignment: .top, spacing: 6) {
                                     Image(systemName: toolIcon(step.kind))
-                                        .font(.system(size: 9, weight: .semibold))
+                                        .font(.system(size: 9.5, weight: .semibold))
                                         .foregroundStyle(toolColor(step.kind))
                                         .padding(.top, 2)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(L10n.t(step.title))
-                                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text("\(idx + 1). " + L10n.t(step.title))
+                                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                                             .foregroundStyle(toolColor(step.kind))
                                         if !step.detail.isEmpty {
                                             Text(L10n.t(step.detail))
-                                                .font(.system(size: 9, design: .monospaced))
-                                                .foregroundStyle(Theme.textTertiary)
-                                                .lineLimit(3)
+                                                .font(.system(size: 9.5, design: .monospaced))
+                                                .foregroundStyle(Theme.textSecondary)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                                .textSelection(.enabled)
                                         }
                                     }
                                     Spacer(minLength: 0)
                                 }
+                                .padding(.vertical, 2)
                             }
                         }
                         .padding(.top, 6)
@@ -1166,19 +1227,21 @@ private struct MessageRow: View, Equatable {
                         HStack(spacing: 5) {
                             Image(systemName: "wrench.and.screwdriver")
                                 .font(.system(size: 9, weight: .semibold))
-                            Text(L10n.t(message.isStreaming ? "工具调用中…" : "使用了 \(visibleToolCallCount) 个工具"))
-                                .font(.system(size: 11, weight: .medium))
+                            Text(L10n.t(message.isStreaming
+                                        ? "执行中（第 \(visibleToolCallCount) 步）…"
+                                        : "执行记录 · \(visibleToolCallCount) 次工具调用"))
+                                .font(.system(size: 11, weight: .semibold))
                             if message.isStreaming { ThinkingDots() }
                         }
                         .foregroundStyle(Theme.amber)
                     }
                     .tint(Theme.amber)
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
+                    .padding(.vertical, 8)
                     .background(
                         RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .fill(Theme.amber.opacity(0.045))
-                            .overlay(RoundedRectangle(cornerRadius: 11).stroke(Theme.amber.opacity(0.12), lineWidth: 1))
+                            .fill(Theme.amber.opacity(0.05))
+                            .overlay(RoundedRectangle(cornerRadius: 11).stroke(Theme.amber.opacity(0.15), lineWidth: 1))
                     )
                 }
 

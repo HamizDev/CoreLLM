@@ -67,7 +67,9 @@ struct DiagnosticsView: View {
                 entRow("increased-debugging-memory-limit", Hardware.hasEntitlement("com.apple.developer.kernel.increased-debugging-memory-limit"))
                 entRow("get-task-allow（调试）", Hardware.hasEntitlement("get-task-allow"))
                 Divider().overlay(Theme.hairline)
-                Text("当前为 Ad Hoc 描述文件（Apple Distribution），设备 UDID 已包含，get-task-allow=false，因此无法附加 LLDB；通过 devicectl console 读取运行日志。")
+                Text(Hardware.hasEntitlement("get-task-allow")
+                     ? "当前为 Apple Development 签名证书，设备 UDID 已包含，get-task-allow=true（支持调试与完整大内存权限）。"
+                     : "当前为 Ad Hoc 描述文件（Apple Distribution），设备 UDID 已包含，get-task-allow=false，因此无法附加 LLDB；通过 devicectl console 读取运行日志。")
                     .font(.system(size: 9.5))
                     .foregroundStyle(Theme.textTertiary)
                     .lineSpacing(2)

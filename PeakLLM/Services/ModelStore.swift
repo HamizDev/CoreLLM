@@ -158,7 +158,211 @@ enum ModelStore {
 }
 
 extension Notification.Name {
-    static let modelDidFinishDownload = Notification.Name("PeakLLM.modelDidFinishDownload")
-    static let modelDownloadFailed = Notification.Name("PeakLLM.modelDownloadFailed")
-    static let projectorDidFinishDownload = Notification.Name("PeakLLM.projectorDidFinishDownload")
+    static let modelDidFinishDownload = Notification.Name("CoreLLM.modelDidFinishDownload")
+    static let modelDownloadFailed = Notification.Name("CoreLLM.modelDownloadFailed")
+    static let projectorDidFinishDownload = Notification.Name("CoreLLM.projectorDidFinishDownload")
+}
+
+/// 安全的中间产物与临时缓存清理器：绝不触碰已下载的 GGUF 模型、对话历史、Agent 配置、配对文件与 Keychain。
+enum StorageCleaner {
+    struct Summary: Equatable {
+        var tempAndCacheBytes: UInt64 = 0
+        var buildArtifactBytes: UInt64 = 0
+        var incompleteDownloadBytes: UInt64 = 0
+        var workspaceTotalBytes: UInt64 = 0
+
+        var totalCleanableBytes: UInt64 {
+            tempAndCacheBytes + buildArtifactBytes + incompleteDownloadBytes
+        }
+    }
+
+    private static let buildDirNames: Set<String> = [
+        "build", "DerivedData", ".build", "__pycache__", ".cache", "tmp", "temp", ".pytest_cache"
+    ]
+    private static let buildFileExts: Set<String> = [
+        "o", "d", "dia", "pyc", "pyo", "swiftmodule", "swiftdoc", "swiftsourceinfo", "bc", "tmp", "log"
+    ]
+    private static let incompleteExts: Set<String> = ["part", "tmp", "download", "resume", "partial"]
+
+    private static var workspaceURL: URL {
+        ModelStore.documentsDirectory.appendingPathComponent("Workspace", isDirectory: true)
+    }
+
+    private static var cachesURL: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+    }
+
+    static func scan() -> Summary {
+        var summary = Summary()
+        summary.tempAndCacheBytes = tempBytes() + safeCacheBytes() + homeCacheBytes()
+        summary.buildArtifactBytes = buildArtifactTargets().reduce(0) { $0 + itemSize($1) }
+        summary.incompleteDownloadBytes = incompleteDownloadTargets().reduce(0) { $0 + itemSize($1) }
+        summary.workspaceTotalBytes = itemSize(workspaceURL)
+        return summary
+    }
+
+    @discardableResult
+    static func cleanTempAndCaches() -> UInt64 {
+        let fm = FileManager.default
+        var freed: UInt64 = 0
+        let tmp = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        freed += removeChildren(of: tmp, skipPrefixes: [])
+        if let caches = cachesURL {
+            freed += removeChildren(of: caches, skipPrefixes: ["com.apple.", "CloudKit", "Snapshots"])
+        }
+        let dotCache = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true).appendingPathComponent(".cache")
+        if fm.fileExists(atPath: dotCache.path) {
+            freed += removeChildren(of: dotCache, skipPrefixes: [])
+        }
+        let libLogs = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true).appendingPathComponent("Library/Logs")
+        if fm.fileExists(atPath: libLogs.path) {
+            freed += removeChildren(of: libLogs, skipPrefixes: [])
+        }
+        for url in incompleteDownloadTargets() {
+            let sz = itemSize(url)
+            if (try? fm.removeItem(at: url)) != nil {
+                freed += sz
+            }
+        }
+        return freed
+    }
+
+    @discardableResult
+    static func cleanBuildArtifacts() -> UInt64 {
+        let fm = FileManager.default
+        var freed: UInt64 = 0
+        for url in buildArtifactTargets() {
+            let sz = itemSize(url)
+            if (try? fm.removeItem(at: url)) != nil {
+                freed += sz
+            }
+        }
+        return freed
+    }
+
+    @discardableResult
+    static func cleanAllIntermediate() -> UInt64 {
+        cleanTempAndCaches() + cleanBuildArtifacts()
+    }
+
+    @discardableResult
+    static func clearWorkspaceContents() -> UInt64 {
+        removeChildren(of: workspaceURL, skipPrefixes: [])
+    }
+
+    /// 轻量自动清理：仅清理 /tmp 与工作区编译临时碎片，适合任务完成后后台调用。
+    @discardableResult
+    static func quickAutoClean() -> UInt64 {
+        let tmp = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        return removeChildren(of: tmp, skipPrefixes: [])
+    }
+
+    // MARK: - Helpers
+
+    private static func tempBytes() -> UInt64 {
+        let tmp = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        return childrenSize(of: tmp, skipPrefixes: [])
+    }
+
+    private static func safeCacheBytes() -> UInt64 {
+        guard let caches = cachesURL else { return 0 }
+        return childrenSize(of: caches, skipPrefixes: ["com.apple.", "CloudKit", "Snapshots"])
+    }
+
+    private static func homeCacheBytes() -> UInt64 {
+        let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        return childrenSize(of: home.appendingPathComponent(".cache"), skipPrefixes: [])
+            + childrenSize(of: home.appendingPathComponent("Library/Logs"), skipPrefixes: [])
+    }
+
+    private static func incompleteDownloadTargets() -> [URL] {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: ModelStore.modelsDirectory,
+                                                      includingPropertiesForKeys: nil,
+                                                      options: []) else { return [] }
+        return items.filter { url in
+            let ext = url.pathExtension.lowercased()
+            return incompleteExts.contains(ext) || url.lastPathComponent.hasPrefix(".download")
+        }
+    }
+
+    private static func buildArtifactTargets() -> [URL] {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: workspaceURL.path),
+              let enumerator = fm.enumerator(at: workspaceURL,
+                                             includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                                             options: []) else { return [] }
+        var targets: [URL] = []
+        for case let url as URL in enumerator {
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            if values?.isSymbolicLink == true { continue }
+            let name = url.lastPathComponent
+            let isDir = values?.isDirectory == true
+            if isDir {
+                if buildDirNames.contains(name) || name.hasSuffix(".xcarchive") || name.hasSuffix(".dSYM") {
+                    targets.append(url)
+                    enumerator.skipDescendants()
+                }
+            } else {
+                let ext = url.pathExtension.lowercased()
+                if name == ".DS_Store" || buildFileExts.contains(ext) {
+                    targets.append(url)
+                }
+            }
+        }
+        return targets
+    }
+
+    private static func removeChildren(of dir: URL, skipPrefixes: [String]) -> UInt64 {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: []) else {
+            return 0
+        }
+        var freed: UInt64 = 0
+        for item in items {
+            let name = item.lastPathComponent
+            if skipPrefixes.contains(where: { name.hasPrefix($0) }) { continue }
+            let sz = itemSize(item)
+            if (try? fm.removeItem(at: item)) != nil {
+                freed += sz
+            }
+        }
+        return freed
+    }
+
+    private static func childrenSize(of dir: URL, skipPrefixes: [String]) -> UInt64 {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: []) else {
+            return 0
+        }
+        var total: UInt64 = 0
+        for item in items {
+            let name = item.lastPathComponent
+            if skipPrefixes.contains(where: { name.hasPrefix($0) }) { continue }
+            total += itemSize(item)
+        }
+        return total
+    }
+
+    private static func itemSize(_ url: URL) -> UInt64 {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return 0 }
+        if !isDir.boolValue {
+            let attrs = try? fm.attributesOfItem(atPath: url.path)
+            return (attrs?[.size] as? NSNumber)?.uint64Value ?? 0
+        }
+        guard let en = fm.enumerator(at: url,
+                                     includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey],
+                                     options: []) else { return 0 }
+        var total: UInt64 = 0
+        for case let file as URL in en {
+            if let v = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]),
+               v.isSymbolicLink != true,
+               v.isRegularFile == true {
+                total += UInt64(v.fileSize ?? 0)
+            }
+        }
+        return total
+    }
 }

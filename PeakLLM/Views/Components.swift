@@ -5,14 +5,57 @@ struct BrandMark: View {
     var size: CGFloat = 42
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .fill(Theme.accentGradient)
-            Text("P")
-                .font(.system(size: size * 0.52, weight: .black, design: .rounded))
-                .foregroundStyle(Color.black.opacity(0.86))
+            RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+                .fill(Color(red: 0.055, green: 0.063, blue: 0.082))
+            CoreLogoGlyph()
+                .frame(width: size * 0.64, height: size * 0.64)
         }
         .frame(width: size, height: size)
-        .shadow(color: Theme.mint.opacity(0.28), radius: 14, y: 4)
+        .overlay(
+            RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+                .stroke(Theme.hairline, lineWidth: 0.8)
+        )
+    }
+}
+
+private struct CoreLogoGlyph: View {
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width
+            let h = size.height
+            let center = CGPoint(x: w / 2 + w * 0.03, y: h / 2)
+            let radius = min(w, h) * 0.405
+            let lineWidth = min(w, h) * 0.132
+
+            var arc = Path()
+            arc.addArc(
+                center: center,
+                radius: radius,
+                startAngle: .degrees(40),
+                endAngle: .degrees(320),
+                clockwise: false
+            )
+            context.stroke(
+                arc,
+                with: .color(.white),
+                style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+            )
+
+            let starR = min(w, h) * 0.19
+            let ctrl = min(w, h) * 0.028
+            var star = Path()
+            star.move(to: CGPoint(x: center.x, y: center.y - starR))
+            star.addQuadCurve(to: CGPoint(x: center.x + starR, y: center.y),
+                              control: CGPoint(x: center.x + ctrl, y: center.y - ctrl))
+            star.addQuadCurve(to: CGPoint(x: center.x, y: center.y + starR),
+                              control: CGPoint(x: center.x + ctrl, y: center.y + ctrl))
+            star.addQuadCurve(to: CGPoint(x: center.x - starR, y: center.y),
+                              control: CGPoint(x: center.x - ctrl, y: center.y + ctrl))
+            star.addQuadCurve(to: CGPoint(x: center.x, y: center.y - starR),
+                              control: CGPoint(x: center.x - ctrl, y: center.y - ctrl))
+            star.closeSubpath()
+            context.fill(star, with: .color(.white))
+        }
     }
 }
 

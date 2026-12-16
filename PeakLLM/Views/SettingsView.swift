@@ -3,6 +3,9 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppState.self) private var app
     @State private var showSkills = false
+    @State private var storageSummary = StorageCleaner.Summary()
+    @State private var scanningStorage = false
+    @State private var showClearWorkspaceConfirm = false
 
     var body: some View {
         @Bindable var app = app
@@ -12,6 +15,7 @@ struct SettingsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         header
+                        deviceBestPresetCard
                         appearanceCard
                         modelCard
                         thinkingCard
@@ -20,6 +24,7 @@ struct SettingsView: View {
                         promptCard.id("promptCard")
                         networkCard
                         backgroundPiPCard
+                        storageCleanerCard
                         diagnosticsCard
                         aboutCard
                     }
@@ -29,12 +34,23 @@ struct SettingsView: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .onAppear {
+                    refreshStorageSummary()
                     guard ProcessInfo.processInfo.arguments.contains("--scroll-prompt") else { return }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
                         withAnimation { proxy.scrollTo("promptCard", anchor: .top) }
                     }
                 }
             }
+        }
+        .alert("清空 Workspace 工作区？", isPresented: $showClearWorkspaceConfirm) {
+            Button("取消", role: .cancel) {}
+            Button("确认清空", role: .destructive) {
+                let freed = StorageCleaner.clearWorkspaceContents()
+                refreshStorageSummary()
+                app.banner = "已清空工作区，释放 \(Hardware.formatBytes(freed))"
+            }
+        } message: {
+            Text("仅删除 Documents/Workspace 里的文件和项目，不会删除已下载的 GGUF 模型、聊天记录、Agent 配置和 API Key。")
         }
         .sheet(isPresented: Binding(
             get: { app.showDiagnostics },
@@ -63,6 +79,32 @@ struct SettingsView: View {
             Text("推理参数、上下文与设备诊断")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.textTertiary)
+        }
+    }
+
+    private var deviceBestPresetCard: some View {
+        SettingsCard(title: "\(Hardware.marketingName) 最佳配置", icon: "wand.and.stars") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("针对 A19 Pro / 12GB 统一内存与 iOS 27.3 调优：8K 上下文、Q8_0 KV、Flash Attention、Metal 全层卸载、2P 解码 / 4 批处理、1024/512 预填、4096 最大输出、完整显示思考过程、PiP 后台保活与自动清理临时文件。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineSpacing(2)
+                HStack(spacing: 6) {
+                    MetricChip(icon: "cpu", text: Hardware.chipName, color: Theme.mint)
+                    MetricChip(icon: "bolt.fill", text: Hardware.inferenceProfile.label, color: Theme.cyan)
+                    Spacer()
+                }
+                Button {
+                    app.apply17ProMaxBestPreset()
+                } label: {
+                    HStack {
+                        Spacer()
+                        Label("一键应用本机最佳设置", systemImage: "checkmark.seal.fill")
+                        Spacer()
+                    }
+                }
+                .buttonStyle(GradientButtonStyle())
+            }
         }
     }
 
@@ -169,21 +211,38 @@ struct SettingsView: View {
     }
 
     private var thinkingCard: some View {
-        SettingsCard(title: "思考模式", icon: "brain.head.profile") {
-            Toggle(isOn: Binding(
-                get: { app.settings.thinking },
-                set: { app.settings.thinking = $0 }
-            )) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("让模型先思考再回答")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Theme.textPrimary)
-                    Text("Qwen3.5 会生成 <think> 推理块，质量更高但更慢、更耗 token。")
-                        .font(.system(size: 10))
-                        .foregroundStyle(Theme.textTertiary)
+        SettingsCard(title: "思考与执行过程", icon: "brain.head.profile") {
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle(isOn: Binding(
+                    get: { app.settings.thinking },
+                    set: { app.settings.thinking = $0 }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("让模型先思考再回答")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Theme.textPrimary)
+                        Text("Qwen3.5 会生成 <think> 推理块，复杂排查质量更高。")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Theme.textTertiary)
+                    }
                 }
+                .tint(Theme.mint)
+
+                Toggle(isOn: Binding(
+                    get: { app.settings.alwaysExpandThinking ?? true },
+                    set: { app.settings.alwaysExpandThinking = $0 }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("完整展开思考与工具执行过程")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Theme.textPrimary)
+                        Text("实时展开思考全文、当前正在执行的工具/命令与完整结果，不再折叠截断。")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+                }
+                .tint(Theme.cyan)
             }
-            .tint(Theme.mint)
         }
     }
 
@@ -509,6 +568,104 @@ struct SettingsView: View {
                 Text(networkSummary)
                     .font(.system(size: 9, design: .monospaced))
                     .foregroundStyle(Theme.textTertiary)
+            }
+        }
+    }
+
+    private var storageCleanerCard: some View {
+        SettingsCard(title: "存储与中间文件清理", icon: "trash.slash") {
+            VStack(alignment: .leading, spacing: 11) {
+                Text("安全清理调试、编译、下载过程中产生的临时与中间垃圾，绝不删除已下载的 GGUF 模型、聊天记录、Agent 配置和 API Key。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineSpacing(2)
+
+                VStack(spacing: 6) {
+                    storageRow("临时文件与缓存（/tmp · Caches · 下载残片）",
+                               bytes: storageSummary.tempAndCacheBytes + storageSummary.incompleteDownloadBytes)
+                    storageRow("工作区构建中间产物（build · .o · DerivedData · __pycache__）",
+                               bytes: storageSummary.buildArtifactBytes)
+                    storageRow("Workspace 工作区总占用",
+                               bytes: storageSummary.workspaceTotalBytes)
+                }
+
+                Toggle(isOn: Binding(
+                    get: { app.settings.autoCleanTempFiles ?? true },
+                    set: { app.settings.autoCleanTempFiles = $0 }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("任务完成后自动清理临时文件")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(Theme.textPrimary)
+                        Text("Agent / 编译任务结束时自动清理 /tmp 残留。")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+                }
+                .tint(Theme.mint)
+
+                HStack(spacing: 8) {
+                    Button {
+                        let freed = StorageCleaner.cleanAllIntermediate()
+                        refreshStorageSummary()
+                        app.banner = freed > 0
+                            ? "已清理中间垃圾，释放 \(Hardware.formatBytes(freed))"
+                            : "当前很干净，没有可清理的中间垃圾"
+                    } label: {
+                        Label("一键清理中间垃圾（\(Hardware.formatBytes(storageSummary.totalCleanableBytes))）",
+                              systemImage: "sparkles")
+                    }
+                    .buttonStyle(GradientButtonStyle())
+
+                    Button {
+                        refreshStorageSummary()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .buttonStyle(GhostButtonStyle())
+                    .disabled(scanningStorage)
+                }
+
+                HStack(spacing: 8) {
+                    Button("仅清构建产物") {
+                        let freed = StorageCleaner.cleanBuildArtifacts()
+                        refreshStorageSummary()
+                        app.banner = "已清理构建产物，释放 \(Hardware.formatBytes(freed))"
+                    }
+                    .buttonStyle(GhostButtonStyle())
+
+                    Button("清空整个 Workspace") {
+                        showClearWorkspaceConfirm = true
+                    }
+                    .buttonStyle(GhostButtonStyle())
+                    .foregroundStyle(Theme.red)
+                    Spacer()
+                }
+            }
+        }
+    }
+
+    private func storageRow(_ title: String, bytes: UInt64) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 10.5))
+                .foregroundStyle(Theme.textTertiary)
+                .lineLimit(2)
+            Spacer(minLength: 8)
+            Text(Hardware.formatBytes(bytes))
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(bytes > 50_000_000 ? Theme.amber : Theme.textPrimary)
+        }
+    }
+
+    private func refreshStorageSummary() {
+        scanningStorage = true
+        DispatchQueue.global(qos: .utility).async {
+            let result = StorageCleaner.scan()
+            DispatchQueue.main.async {
+                storageSummary = result
+                scanningStorage = false
             }
         }
     }

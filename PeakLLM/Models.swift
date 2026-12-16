@@ -448,15 +448,15 @@ struct AppSettings: Codable, Equatable {
     var contextSize: Int = 8192
     var kvType: String = "q8_0"
     var flashAttention: Bool = true
-    var thinking: Bool = false
-    var temperature: Double = 0.7
-    var topP: Double = 0.8
+    var thinking: Bool = true
+    var temperature: Double = 0.6
+    var topP: Double = 0.9
     var topK: Int = 20
-    var minP: Double = 0.0
+    var minP: Double = 0.05
     var repeatPenalty: Double = 1.05
-    var maxTokens: Int = 1024
+    var maxTokens: Int = 4096
     var gpuLayers: Int = -1
-    var threads: Int = 4
+    var threads: Int = 2
     var useSystemModel: Bool = false
     var keepScreenAwake: Bool = true
     var haptics: Bool = true
@@ -465,9 +465,13 @@ struct AppSettings: Codable, Equatable {
     var skillsInChat: Bool = false
     var agentAllowDelete: Bool = false
     /// 画中画悬浮窗后台运行（可选存储，兼容旧设置 JSON）。
-    var backgroundPiPEnabled: Bool? = nil
+    var backgroundPiPEnabled: Bool? = true
     /// 外观模式：auto（跟随系统）/ light（普通模式·白色背景）/ dark（暗黑模式·黑色背景）。
     var colorSchemeMode: String? = nil
+    /// 默认完整展开思考过程与工具步骤（可选存储，兼容旧设置 JSON；默认 true）。
+    var alwaysExpandThinking: Bool? = true
+    /// Agent / 编译任务结束后自动清理 /tmp 中间缓存文件（默认 true）。
+    var autoCleanTempFiles: Bool? = true
 
     static let contextChoices = [2048, 4096, 8192, 16384]
     static let kvChoices = ["f16", "q8_0", "q4_0"]

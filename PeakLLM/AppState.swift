@@ -1479,6 +1479,11 @@ final class AppState {
         messages[index] = message
         chatAgentLiveMessageID = nil
         saveMessages()
+        if settings.autoCleanTempFiles ?? true {
+            DispatchQueue.global(qos: .utility).async {
+                _ = StorageCleaner.quickAutoClean()
+            }
+        }
         banner = "Agent 完成"
         EngineLog.shared.add("CHATAGENT done steps=\(chatAgent.steps.count) answer=\(String(answer.prefix(300)))")
         if settings.haptics, !message.isError {
@@ -1512,7 +1517,36 @@ final class AppState {
         }
         return ChatToolStep(kind: kind,
                             title: step.title,
-                            detail: String(step.detail.prefix(900)))
+                            detail: String(step.detail.prefix(4000)))
+    }
+
+    func apply17ProMaxBestPreset() {
+        settings.contextSize = 8192
+        settings.kvType = "q8_0"
+        settings.flashAttention = true
+        settings.thinking = true
+        settings.alwaysExpandThinking = true
+        settings.autoCleanTempFiles = true
+        settings.temperature = 0.6
+        settings.topP = 0.9
+        settings.topK = 20
+        settings.minP = 0.05
+        settings.repeatPenalty = 1.05
+        settings.maxTokens = 4096
+        settings.gpuLayers = -1
+        settings.threads = Hardware.inferenceProfile.maxGPUDecodeThreads
+        settings.keepScreenAwake = true
+        settings.haptics = true
+        settings.backgroundPiPEnabled = true
+        settings.agentAllowDelete = false
+        workspaceAgent.allowDelete = false
+        chatAgent.allowDelete = false
+        saveSettings()
+        if loadedModelID != nil {
+            loadModel()
+        }
+        banner = "已应用 \(Hardware.marketingName) 最佳设置"
+        EngineLog.shared.add("应用 \(Hardware.marketingName) 最佳预设：ctx=8K · kv=q8_0 · FA=开 · 思考=全展开 · PiP=开 · 自动清理=开")
     }
 
     func generateForAgent(system: String,
@@ -1544,8 +1578,9 @@ final class AppState {
         guard phase == .ready else {
             throw LlamaError.loadFailed(errorMessage ?? "模型未就绪")
         }
-        let prompt = ChatTemplate.qwen(messages: messages, system: system, thinking: false)
-        let config = LlamaGenerationConfig(maxTokens: maxTokens,
+        let useThinking = settings.thinking
+        let prompt = ChatTemplate.qwen(messages: messages, system: system, thinking: useThinking)
+        let config = LlamaGenerationConfig(maxTokens: max(maxTokens, useThinking ? 2048 : maxTokens),
                                            temperature: 0.2,
                                            topP: 0.8,
                                            topK: 20,
@@ -1559,7 +1594,16 @@ final class AppState {
                 switch result {
                 case .success(let run):
                     let reason: String? = (run.stopReason == .maxTokens || run.stopReason == .contextFull) ? "length" : "stop"
-                    continuation.resume(returning: (buffer.text, reason, ""))
+                    let raw = buffer.text
+                    if let endRange = raw.range(of: "</think>") {
+                        var thought = String(raw[..<endRange.lowerBound])
+                        if thought.hasPrefix("<think>") { thought.removeFirst("<think>".count) }
+                        thought = thought.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let clean = String(raw[endRange.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                        continuation.resume(returning: (clean, reason, thought))
+                    } else {
+                        continuation.resume(returning: (raw, reason, ""))
+                    }
                 case .failure(let error):
                     continuation.resume(throwing: error)
                 }
