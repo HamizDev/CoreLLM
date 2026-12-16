@@ -1503,7 +1503,8 @@ final class AppState {
                 decodeTPS: Double(outTok) / decodeTime,
                 ttft: chatAgentFirstTTFT > 0 ? chatAgentFirstTTFT : min(totalWall, genTime),
                 totalTime: totalWall,
-                costUSD: chatAgentHasCost ? chatAgentCostUSD : nil
+                costUSD: chatAgentHasCost ? chatAgentCostUSD : nil,
+                answerRateIsUnverified: true
             )
         }
         messages[index] = message
@@ -1545,7 +1546,7 @@ final class AppState {
         case .error: kind = "error"
         case .user, .final: return nil
         }
-        return ChatToolStep(kind: kind,
+        return ChatToolStep(eventID: step.id, kind: kind,
                             title: step.title,
                             detail: String(step.detail.prefix(4000)))
     }
@@ -1943,7 +1944,8 @@ final class AppState {
                 decodeTPS: Double(tokens) / max(0.001, elapsed - run.ttft),
                 ttft: run.ttft,
                 totalTime: elapsed,
-                costUSD: run.costUSD
+                costUSD: run.costUSD,
+                answerRateIsUnverified: true
             )
             let preview = messages[index].content
                 .replacingOccurrences(of: "\n", with: " ")

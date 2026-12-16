@@ -21,7 +21,7 @@ struct ChatView: View {
     @State private var showTierWarning = false
     @State private var permissionsExpanded =
         ProcessInfo.processInfo.arguments.contains("--permissions-open")
-    @State private var reasoningExpanded =
+    @State private var showChatControls =
         ProcessInfo.processInfo.arguments.contains("--reasoning-open")
     @State private var autoFollow = true
     @State private var atBottom = true
@@ -59,6 +59,10 @@ struct ChatView: View {
         }
         .sheet(isPresented: $showContextInjection) {
             ContextInjectionView().keyboardDismissOverlay()
+        }
+        .sheet(isPresented: $showChatControls) {
+            chatControlsSheet
+                .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showWorkspaceChoice) {
             WorkspaceChoiceView()
@@ -182,7 +186,7 @@ struct ChatView: View {
                 Button {
                     withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
                         permissionsExpanded.toggle()
-                        if permissionsExpanded { reasoningExpanded = false }
+
                     }
                 } label: {
                     HStack(spacing: 5) {
@@ -221,50 +225,22 @@ struct ChatView: View {
 
                 if app.cloud.enabled {
                     Button {
-                        withAnimation(.spring(response: 0.25, dampingFraction: 0.9)) {
-                            reasoningExpanded.toggle()
-                            if reasoningExpanded { permissionsExpanded = false }
-                        }
+                        focused = false
+                        showChatControls = true
                     } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "brain.head.profile")
-                                .font(.system(size: 8, weight: .semibold))
-                            Text(L10n.t("推理 · \(app.cloud.activeReasoningLevel.title)"))
-                                .font(.system(size: 9.5, weight: .medium))
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                            Image(systemName: reasoningExpanded ? "chevron.down" : "chevron.up")
-                                .font(.system(size: 7, weight: .bold))
-                        }
-                        .foregroundStyle(Theme.mint)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(Theme.mint.opacity(0.10)))
-                        .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
+                        Label(cloudControlsSummary, systemImage: "slider.horizontal.3")
+                            .font(.system(size: 11, weight: .medium))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(Theme.textSecondary)
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 32)
+                            .background(Capsule().fill(Theme.dynamicWhite(0.05)))
+                            .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
-
-                    if let fastTier = app.cloud.fastTierValue {
-                        let fastOn = app.cloud.isFastModeEnabled
-                        Button {
-                            app.setCloudServiceTier(fastOn ? nil : fastTier)
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "bolt.fill")
-                                    .font(.system(size: 8, weight: .bold))
-                                Text(fastOn ? "Fast 开" : "Fast")
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
-                            }
-                            .foregroundStyle(fastOn ? Theme.amber : Theme.textTertiary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(Capsule().fill(fastOn ? Theme.amber.opacity(0.14) : Theme.dynamicWhite(0.035)))
-                            .overlay(Capsule().stroke(fastOn ? Theme.amber.opacity(0.35) : Theme.hairline, lineWidth: 1))
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    .accessibilityLabel(L10n.t("对话设置"))
+                    .accessibilityValue(cloudControlsSummary)
                 }
 
                 Menu {
@@ -341,53 +317,91 @@ struct ChatView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if reasoningExpanded && app.cloud.enabled {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(app.cloud.supportedReasoningLevels) { level in
-                            Button {
-                                app.setCloudReasoningLevel(level)
-                            } label: {
-                                VStack(spacing: 1) {
-                                    Text(L10n.t(level.title))
-                                        .font(.system(size: 10, weight: .semibold))
-                                    Text(L10n.t(level.detail))
-                                        .font(.system(size: 7.5))
-                                        .foregroundStyle(Theme.textTertiary)
-                                        .lineLimit(1)
-                                }
-                                .foregroundStyle(app.cloud.activeReasoningLevel == level ? Theme.mint : Theme.textSecondary)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 5)
-                                .background(Capsule().fill(app.cloud.activeReasoningLevel == level ? Theme.mint.opacity(0.12) : Theme.dynamicWhite(0.035)))
-                                .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.vertical, 1)
-                }
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
-                Text(L10n.t("\(app.cloud.provider.title) · \(app.cloud.effectiveModelID) 支持 \(app.cloud.supportedReasoningLevels.count) 档；只影响云端请求的推理强度。"))
-                    .font(.system(size: 8.5))
-                    .foregroundStyle(Theme.textTertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 4)
+    }
 
+    private var cloudControlsSummary: String {
+        let level = L10n.t(app.cloud.activeReasoningLevel.title)
+        guard let speed = app.cloud.activeServiceTier else { return level }
+        return level + " · " + L10n.t(serviceTierTitle(speed))
+    }
+
+    private var chatControlsSheet: some View {
+        NavigationStack {
+            List {
+                Section {
+                    LabeledContent(L10n.t("模型"), value: app.cloud.effectiveModelID)
+                }
+                sectionReasoning
                 if !app.cloud.supportedServiceTiers.isEmpty {
-                    HStack(spacing: 5) {
-                        Text("速度")
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .foregroundStyle(Theme.textTertiary)
-                        serviceTierChip(title: "标准", tier: nil)
-                        ForEach(app.cloud.supportedServiceTiers, id: \.self) { tier in
-                            serviceTierChip(title: serviceTierTitle(tier), tier: tier)
-                        }
-                        Spacer()
-                    }
+                    sectionServiceTier
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle(L10n.t("对话设置"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.t("完成")) { showChatControls = false }
                 }
             }
         }
-        .padding(.horizontal, 4)
+    }
+
+    private var sectionReasoning: some View {
+        Section(L10n.t("推理强度")) {
+            ForEach(app.cloud.supportedReasoningLevels) { level in
+                Button {
+                    app.setCloudReasoningLevel(level)
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        controlOption(L10n.t(level.title), selected: app.cloud.activeReasoningLevel == level)
+                        Text(L10n.t(level.detail))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .tint(.primary)
+                .accessibilityAddTraits(app.cloud.activeReasoningLevel == level ? .isSelected : [])
+            }
+        }
+    }
+
+    private var sectionServiceTier: some View {
+        Section {
+            serviceTierOption(title: "标准", tier: nil)
+            ForEach(app.cloud.supportedServiceTiers, id: \.self) { tier in
+                serviceTierOption(title: serviceTierTitle(tier), tier: tier)
+            }
+        } header: {
+            Text(L10n.t("请求速度"))
+        } footer: {
+            Text(L10n.t("速度档位和费用取决于当前服务商。"))
+        }
+    }
+
+    private func serviceTierOption(title: String, tier: String?) -> some View {
+        let selected = app.cloud.activeServiceTier == tier
+        return Button {
+            app.setCloudServiceTier(tier)
+        } label: {
+            controlOption(L10n.t(title), selected: selected)
+        }
+        .tint(.primary)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func controlOption(_ title: String, selected: Bool) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            if selected {
+                Image(systemName: "checkmark").foregroundStyle(Theme.mint)
+                    .accessibilityHidden(true)
+            }
+        }
+        .contentShape(Rectangle())
     }
 
     private func serviceTierTitle(_ tier: String) -> String {
@@ -399,21 +413,6 @@ struct ChatView: View {
         case "standby": return "待机"
         default: return tier
         }
-    }
-
-    private func serviceTierChip(title: String, tier: String?) -> some View {
-        Button {
-            app.setCloudServiceTier(tier)
-        } label: {
-            Text(L10n.t(title))
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(app.cloud.activeServiceTier == tier ? Theme.mint : Theme.textSecondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Capsule().fill(app.cloud.activeServiceTier == tier ? Theme.mint.opacity(0.12) : Theme.dynamicWhite(0.035)))
-                .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
-        }
-        .buttonStyle(.plain)
     }
 
     private func requestTier(_ tier: WorkspaceTier) {
@@ -1048,6 +1047,7 @@ private struct MessageRow: View, Equatable {
         guard lhs.message.id == rhs.message.id,
               lhs.message.content == rhs.message.content,
               lhs.message.reasoning == rhs.message.reasoning,
+              lhs.message.stats == rhs.message.stats,
               lhs.message.isStreaming == rhs.message.isStreaming,
               lhs.message.isError == rhs.message.isError,
               lhs.message.deliverables == rhs.message.deliverables,
@@ -1057,11 +1057,39 @@ private struct MessageRow: View, Equatable {
         let rSteps = rhs.message.toolSteps
         return lSteps?.count == rSteps?.count && lSteps?.last == rSteps?.last
     }
-    @State private var reasoningExpanded = true
-    @State private var toolsExpanded = true
-    @State private var userToggledReasoning = false
-    @State private var userToggledTools = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var activityExpanded = false
+    @State private var thinkingDetailExpanded = false
+    @State private var detailExpanded: Set<String> = []
     @State private var selectingText = false
+    @State private var answerRate = VisibleTextRate()
+    @State private var thinkingRate = VisibleTextRate()
+
+    private struct VisibleTextRate {
+        private var sample: (count: Int, time: TimeInterval)?
+        private var lastRateUpdate: TimeInterval?
+        private var visibleCharactersPerSecond: Double?
+
+        mutating func observe(count: Int, now: TimeInterval) {
+            guard count > 0 else { return }
+            guard let sample, count >= sample.count, now - sample.time <= 3 else {
+                sample = (count, now)
+                visibleCharactersPerSecond = nil
+                return
+            }
+            let elapsed = now - sample.time
+            if elapsed >= 0.45, count > sample.count {
+                visibleCharactersPerSecond = Double(count - sample.count) / elapsed
+                lastRateUpdate = now
+                self.sample = (count, now)
+            }
+        }
+
+        func freshRate(at now: TimeInterval) -> Double? {
+            guard let lastRateUpdate, now - lastRateUpdate < 3 else { return nil }
+            return visibleCharactersPerSecond
+        }
+    }
 
     /// 旧的思考/原始模型输出步骤不再放进工具调用卡片；仅保留真实工具调用、结果与错误。
     private var visibleSteps: [ChatToolStep] {
@@ -1080,7 +1108,7 @@ private struct MessageRow: View, Equatable {
             if last.kind == "tool" {
                 return L10n.t("正在执行 · \(last.title)")
             }
-            if last.kind == "result" {
+            if last.kind == "result" && message.content.isEmpty {
                 return L10n.t("正在分析结果…")
             }
         }
@@ -1144,131 +1172,11 @@ private struct MessageRow: View, Equatable {
                     Text("CoreLLM")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Theme.textSecondary)
-                    if let activity = liveActivityLabel {
-                        HStack(spacing: 4) {
-                            ThinkingDots()
-                            Text(activity)
-                                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                                .foregroundStyle(Theme.mint)
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(Theme.mint.opacity(0.10)))
-                    }
                     Spacer()
                 }
-                .onAppear {
-                    let defaultExpand = app.settings.alwaysExpandThinking ?? true
-                    if !userToggledReasoning { reasoningExpanded = defaultExpand || message.isStreaming }
-                    if !userToggledTools { toolsExpanded = defaultExpand || message.isStreaming }
-                }
-                .onChange(of: message.isStreaming) { _, streaming in
-                    if streaming {
-                        if !userToggledReasoning { reasoningExpanded = true }
-                        if !userToggledTools { toolsExpanded = true }
-                    }
-                }
 
-                if !message.reasoning.isEmpty {
-                    DisclosureGroup(isExpanded: Binding(
-                        get: { reasoningExpanded },
-                        set: { userToggledReasoning = true; reasoningExpanded = $0 }
-                    )) {
-                        Text(message.reasoning)
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(Theme.textSecondary)
-                            .lineSpacing(3.5)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 6)
-                            .textSelection(.enabled)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 9, weight: .semibold))
-                            Text(L10n.t(message.isStreaming && message.content.isEmpty ? "思考中…" : "思考过程"))
-                                .font(.system(size: 11, weight: .semibold))
-                            Text(L10n.t("\(message.reasoning.count) 字"))
-                                .font(.system(size: 9, design: .monospaced))
-                                .foregroundStyle(Theme.textTertiary)
-                            Spacer(minLength: 4)
-                            Button {
-                                UIPasteboard.general.string = message.reasoning
-                                app.banner = "已复制思考过程"
-                            } label: {
-                                Image(systemName: "doc.on.doc")
-                                    .font(.system(size: 9.5))
-                                    .foregroundStyle(Theme.textTertiary)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .foregroundStyle(Theme.mint)
-                    }
-                    .tint(Theme.mint)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .fill(Theme.dynamicWhite(0.032))
-                            .overlay(RoundedRectangle(cornerRadius: 11).stroke(Theme.hairline, lineWidth: 1))
-                    )
-                }
-
-                if !visibleSteps.isEmpty {
-                    DisclosureGroup(isExpanded: Binding(
-                        get: { toolsExpanded },
-                        set: { userToggledTools = true; toolsExpanded = $0 }
-                    )) {
-                        VStack(alignment: .leading, spacing: 7) {
-                            if visibleSteps.count > 300 {
-                                Text(L10n.t("仅显示最近 300 步（共 \(visibleSteps.count) 步）"))
-                                    .font(.system(size: 9, design: .monospaced))
-                                    .foregroundStyle(Theme.textTertiary)
-                            }
-                            ForEach(Array(visibleSteps.suffix(300).enumerated()), id: \.offset) { idx, step in
-                                HStack(alignment: .top, spacing: 6) {
-                                    Image(systemName: toolIcon(step.kind))
-                                        .font(.system(size: 9.5, weight: .semibold))
-                                        .foregroundStyle(toolColor(step.kind))
-                                        .padding(.top, 2)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text("\(idx + 1). " + L10n.t(step.title))
-                                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                                            .foregroundStyle(toolColor(step.kind))
-                                        if !step.detail.isEmpty {
-                                            Text(L10n.t(step.detail))
-                                                .font(.system(size: 9.5, design: .monospaced))
-                                                .foregroundStyle(Theme.textSecondary)
-                                                .fixedSize(horizontal: false, vertical: true)
-                                                .textSelection(.enabled)
-                                        }
-                                    }
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(.vertical, 2)
-                            }
-                        }
-                        .padding(.top, 6)
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "wrench.and.screwdriver")
-                                .font(.system(size: 9, weight: .semibold))
-                            Text(L10n.t(message.isStreaming
-                                        ? "执行中（第 \(visibleToolCallCount) 步）…"
-                                        : "执行记录 · \(visibleToolCallCount) 次工具调用"))
-                                .font(.system(size: 11, weight: .semibold))
-                            if message.isStreaming { ThinkingDots() }
-                        }
-                        .foregroundStyle(Theme.amber)
-                    }
-                    .tint(Theme.amber)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .fill(Theme.amber.opacity(0.05))
-                            .overlay(RoundedRectangle(cornerRadius: 11).stroke(Theme.amber.opacity(0.15), lineWidth: 1))
-                    )
+                if message.isStreaming || !message.reasoning.isEmpty || !visibleSteps.isEmpty {
+                    activityTimeline(steps: visibleSteps)
                 }
 
                 if selectingText && !message.isStreaming && !message.isError && !message.content.isEmpty {
@@ -1360,7 +1268,9 @@ private struct MessageRow: View, Equatable {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             if stats.outputTokens > 0 {
-                                MetricChip(icon: "speedometer", text: String(format: "%.1f t/s", stats.decodeTPS))
+                                if stats.answerRateIsUnverified != true, stats.decodeTPS > 0 {
+                                    MetricChip(icon: "speedometer", text: String(format: "%.1f t/s", stats.decodeTPS))
+                                }
                                 MetricChip(icon: "text.word.spacing", text: "\(stats.outputTokens) tok")
                             }
                             if stats.promptTokens > 0 {
@@ -1381,13 +1291,198 @@ private struct MessageRow: View, Equatable {
         }
     }
 
+    private func activityTimeline(steps: [ChatToolStep]) -> some View {
+        let entries = activityExpanded ? Self.activityEntries(from: steps) : []
+        let start = max(0, entries.count - 300)
+        let canExpand = !message.reasoning.isEmpty || !steps.isEmpty
+        return VStack(alignment: .leading, spacing: 7) {
+            if canExpand {
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { activityExpanded.toggle() }
+                } label: {
+                    activityHeader(expandable: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(L10n.t(activityExpanded ? "已展开" : "已折叠"))
+            } else {
+                activityHeader(expandable: false)
+            }
+
+            if activityExpanded && canExpand {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !message.reasoning.isEmpty {
+                        DisclosureGroup(isExpanded: $thinkingDetailExpanded) {
+                            Text(verbatim: message.reasoning)
+                                .font(.footnote)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, 5)
+                        } label: {
+                            Label(L10n.t("模型返回的思考"), systemImage: "sparkles")
+                                .font(.footnote)
+                        }
+                    }
+                    if start > 0 {
+                        Text(L10n.t("仅显示最近 300 步（共 \(entries.count) 步）"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(entries.suffix(300)) { entry in
+                        toolStepRow(entry)
+                    }
+                }
+                .padding(.leading, 13)
+                .overlay(alignment: .leading) {
+                    Rectangle().fill(Theme.hairline).frame(width: 1)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .padding(.vertical, 3)
+        .onChange(of: message.content.count, initial: true) { _, count in
+            guard message.isStreaming else { return }
+            answerRate.observe(count: count, now: ProcessInfo.processInfo.systemUptime)
+        }
+        .onChange(of: message.reasoning.count, initial: true) { _, count in
+            guard message.isStreaming else { return }
+            thinkingRate.observe(count: count, now: ProcessInfo.processInfo.systemUptime)
+        }
+    }
+
+    private func activityHeader(expandable: Bool) -> some View {
+        HStack(spacing: 7) {
+            if message.isStreaming && !reduceMotion {
+                Image(systemName: "terminal")
+                    .symbolEffect(.pulse, options: .repeating)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: message.isError ? "exclamationmark.circle" : "terminal")
+                    .accessibilityHidden(true)
+            }
+            Text(liveActivityLabel ?? L10n.t(message.isError ? "运行未完成" : "活动记录"))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if message.isStreaming {
+                TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                    let elapsed = max(0, context.date.timeIntervalSince(message.createdAt))
+                    let now = ProcessInfo.processInfo.systemUptime
+                    if let rate = answerRate.freshRate(at: now) {
+                        Text(String(format: L10n.t("%.0f 字符/秒"), rate))
+                            .monospacedDigit()
+                            .fixedSize()
+                    } else if message.content.isEmpty, let rate = thinkingRate.freshRate(at: now),
+                              visibleSteps.last?.kind != "tool" {
+                        Text(String(format: L10n.t("思考文本 %.0f 字符/秒"), rate))
+                            .monospacedDigit()
+                            .fixedSize()
+                    } else {
+                        Text(String(format: "%.0f s", elapsed))
+                            .monospacedDigit()
+                            .fixedSize()
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            if expandable {
+                Image(systemName: activityExpanded ? "chevron.down" : "chevron.right")
+                    .font(.caption2)
+                    .accessibilityHidden(true)
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(Theme.textSecondary)
+        .frame(minHeight: 30)
+        .contentShape(Rectangle())
+    }
+
+    private struct ToolActivityEntry: Identifiable {
+        let id: String
+        let step: ChatToolStep
+        var result: ChatToolStep?
+    }
+
+    // Persisted events may come from concurrent tool batches. Pair only the recorded
+    // counterparts for the same tool in emission order; keep orphan events visible.
+    private static func activityEntries(from steps: [ChatToolStep]) -> [ToolActivityEntry] {
+        var entries: [ToolActivityEntry] = []
+        var pendingByTool: [String: [Int]] = [:]
+        for (offset, step) in steps.enumerated() {
+            let key = step.title.range(of: " · ").map { String(step.title[$0.upperBound...]) }
+            if step.kind == "result", let key, let index = pendingByTool[key]?.first {
+                pendingByTool[key]?.removeFirst()
+                entries[index].result = step
+                continue
+            }
+            if step.kind == "tool", let key {
+                pendingByTool[key, default: []].append(entries.count)
+            }
+            entries.append(ToolActivityEntry(id: step.eventID?.uuidString ?? "legacy-\(offset)", step: step))
+        }
+        return entries
+    }
+
+    @ViewBuilder
+    private func toolStepRow(_ entry: ToolActivityEntry) -> some View {
+        if entry.step.detail.isEmpty && entry.result == nil {
+            toolStepLabel(entry)
+        } else {
+            DisclosureGroup(isExpanded: Binding(
+                get: { detailExpanded.contains(entry.id) },
+                set: { if $0 { detailExpanded.insert(entry.id) } else { detailExpanded.remove(entry.id) } }
+            )) {
+                VStack(alignment: .leading, spacing: 7) {
+                    if !entry.step.detail.isEmpty {
+                        toolDetailBlock(entry.step.detail, title: entry.step.kind == "tool" ? "输入" : "详情")
+                    }
+                    if let result = entry.result {
+                        toolDetailBlock(result.detail, title: "输出")
+                    }
+                }
+                .padding(9)
+                .background(Theme.dynamicWhite(0.055), in: RoundedRectangle(cornerRadius: 8))
+                .padding(.vertical, 3)
+            } label: {
+                toolStepLabel(entry)
+            }
+        }
+    }
+
+    private func toolDetailBlock(_ detail: String, title: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L10n.t(title))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Text(verbatim: detail)
+                .font(.system(.caption, design: .monospaced))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func toolStepLabel(_ entry: ToolActivityEntry) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: toolIcon(entry.step.kind))
+                .foregroundStyle(toolColor(entry.step.kind))
+                .accessibilityHidden(true)
+            Text(verbatim: entry.step.title).lineLimit(1)
+            if !entry.step.detail.isEmpty {
+                Text(verbatim: entry.step.detail)
+                    .lineLimit(1)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(Theme.textSecondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private func toolIcon(_ kind: String) -> String {
         switch kind {
-        case "tool": return "wrench.and.screwdriver.fill"
+        case "tool": return "terminal"
         case "result": return "checkmark.circle"
-        case "thought": return "sparkles"
-        case "error": return "exclamationmark.triangle"
-        default: return "circle"
+        case "error": return "exclamationmark.circle"
+        default: return "ellipsis"
         }
     }
 

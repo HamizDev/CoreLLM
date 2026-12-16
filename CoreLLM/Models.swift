@@ -14,9 +14,12 @@ struct GenerationStats: Codable, Equatable {
     var ttft: Double = 0
     var totalTime: Double = 0
     var costUSD: Double? = nil
+    // Provider output usage can include invisible reasoning; keep it separate from live visible rate.
+    var answerRateIsUnverified: Bool? = nil
 }
 
 struct ChatToolStep: Codable, Hashable {
+    var eventID: UUID? = nil
     var kind: String
     var title: String
     var detail: String

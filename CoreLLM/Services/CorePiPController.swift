@@ -14,6 +14,7 @@ import CoreVideo
 @MainActor
 final class CorePiPController: NSObject, AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate {
     static let shared = CorePiPController()
+    private lazy var brandImage = UIImage(named: "PiPBrandIcon")?.cgImage
 
     enum Mode {
         case model
@@ -321,6 +322,15 @@ final class CorePiPController: NSObject, AVPictureInPictureControllerDelegate, A
         if let logoGradient = CGGradient(colorsSpace: cs, colors: logoColors, locations: [0, 1]) {
             ctx.drawLinearGradient(logoGradient, start: CGPoint(x: 44, y: 66), end: CGPoint(x: 128, y: 150), options: [])
         }
+        if let brandImage {
+            ctx.saveGState()
+            // Draw the CGImage right-side-up inside the top-left frame coordinates.
+            ctx.translateBy(x: logoRect.minX, y: logoRect.maxY)
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.interpolationQuality = .high
+            ctx.draw(brandImage, in: CGRect(origin: .zero, size: logoRect.size))
+            ctx.restoreGState()
+        }
         ctx.restoreGState()
 
         func drawText(_ text: String, fontName: String, size: CGFloat, color: CGColor, x: CGFloat, top: CGFloat, centered: Bool = false, compress: Bool = false) {
@@ -354,10 +364,6 @@ final class CorePiPController: NSObject, AVPictureInPictureControllerDelegate, A
             CTLineDraw(line, ctx)
             ctx.restoreGState()
         }
-
-        // P 字母
-        drawText("P", fontName: "HelveticaNeue-Bold", size: 54, color: cgColor(0.02, 0.06, 0.08),
-                 x: 86, top: 138, centered: true)
 
         if mode == .pairing {
             drawText(L10n.t("CoreLLM 配对"), fontName: "PingFangSC-Semibold", size: 40, color: cgColor(0.92, 0.96, 0.97),
