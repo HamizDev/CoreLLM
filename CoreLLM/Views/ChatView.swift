@@ -14,6 +14,7 @@ struct ChatView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceComposerMotion
     @State private var attachedImage: Data?
     @State private var attachedImageName: String?
+    @State private var attachedBinaryFile: Data?
     @State private var attachedFileText: String?
     @State private var attachedFileName: String?
     @State private var showFileImporter = false
@@ -579,6 +580,11 @@ struct ChatView: View {
                     .font(.caption)
                     .foregroundStyle(Theme.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            } else if attachedBinaryFile != nil {
+                Text(L10n.t("本机附件 · 不会上传给模型"))
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             } else if fileImportTruncated, attachedFileName != nil {
                 Text(L10n.t("文件过长，只附上前 20 万字。"))
                     .font(.caption)
@@ -662,14 +668,26 @@ struct ChatView: View {
 
     private var canSendInput: Bool {
         guard !isReadingFile, !isTakingPhoto else { return false }
+        if attachedBinaryFile != nil && app.chatBusy { return false }
         return !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || attachedImage != nil
             || attachedFileText != nil
+            || attachedBinaryFile != nil
     }
 
     private func sendOrInterject() {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSendInput else { return }
+        if let bytes = attachedBinaryFile, let name = attachedFileName {
+            do {
+                try app.saveLocalBinaryAttachment(name: name, bytes: bytes, note: text)
+                input = ""
+                clearAttachments()
+            } catch {
+                fileImportError = L10n.t("无法将附件保存到这段对话，请检查可用空间后重试。")
+            }
+            return
+        }
         let sent: Bool
         if app.chatBusy {
             sent = app.interject(text,
@@ -693,6 +711,7 @@ struct ChatView: View {
     private func clearAttachments() {
         attachedImage = nil
         attachedImageName = nil
+        attachedBinaryFile = nil
         attachedFileText = nil
         attachedFileName = nil
         photoItem = nil
@@ -714,6 +733,7 @@ struct ChatView: View {
                 attachedImageName = "图片.jpg"
                 fileImportError = nil
                 fileImportTruncated = false
+                attachedBinaryFile = nil
                 attachedFileText = nil
                 attachedFileName = nil
             }
@@ -736,6 +756,7 @@ struct ChatView: View {
                     }.value
                     switch payload {
                     case .text(let text, let truncated):
+                        attachedBinaryFile = nil
                         attachedFileText = text
                         attachedFileName = url.lastPathComponent
                         fileImportTruncated = truncated
@@ -749,13 +770,17 @@ struct ChatView: View {
                                   kCGImageSourceThumbnailMaxPixelSize: 1280
                               ] as CFDictionary),
                               let jpeg = UIImage(cgImage: thumbnail).jpegData(compressionQuality: 0.82) else {
-                            throw FileImportError.invalidImage
+                            stageLocalFile(data, name: url.lastPathComponent)
+                            break
                         }
                         attachedImage = jpeg
                         attachedImageName = (url.deletingPathExtension().lastPathComponent) + ".jpg"
+                        attachedBinaryFile = nil
                         attachedFileText = nil
                         attachedFileName = nil
                         fileImportTruncated = false
+                    case .binary(let data):
+                        stageLocalFile(data, name: url.lastPathComponent)
                     }
                 } catch let reason as FileImportError {
                     fileImportError = L10n.t(reason.message)
@@ -768,19 +793,27 @@ struct ChatView: View {
         }
     }
 
+    private func stageLocalFile(_ bytes: Data, name: String) {
+        attachedBinaryFile = bytes
+        attachedFileText = nil
+        attachedFileName = name
+        fileImportTruncated = false
+        attachedImage = nil
+        attachedImageName = nil
+    }
+
     private enum FileImportPayload: Sendable {
         case text(String, truncated: Bool)
         case image(Data)
+        case binary(Data)
     }
 
     private enum FileImportError: Error {
-        case tooLarge, unsupported, noText, invalidImage
+        case tooLarge, unsupported
         var message: String {
             switch self {
             case .tooLarge: return "文件超过 12 MB，请先拆分或压缩。"
-            case .unsupported: return "此格式不能附到对话。可选图片、带文字的 PDF、TXT、日志或代码文本。"
-            case .noText: return "没读到可用文字。如果是扫描版 PDF，可以截成图片再附上。"
-            case .invalidImage: return "无法读取这张图片。"
+            case .unsupported: return "请选择单个文件，而不是文件夹。"
             }
         }
     }
@@ -810,11 +843,10 @@ struct ChatView: View {
         let inferred = UTType(filenameExtension: file.pathExtension)
         let isImage = [values.contentType, inferred].contains { $0?.conforms(to: .image) == true }
         let isPDF = file.pathExtension.lowercased() == "pdf" || values.contentType?.conforms(to: .pdf) == true
-        if [values.contentType, inferred].contains(where: {
-            $0?.conforms(to: .archive) == true || $0?.conforms(to: .executable) == true
-        }) {
-            throw FileImportError.unsupported
-        }
+        let opaque = ["deb", "dylib", "zip"].contains(file.pathExtension.lowercased())
+            || [values.contentType, inferred].contains {
+                $0?.conforms(to: .archive) == true || $0?.conforms(to: .executable) == true
+            }
 
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
@@ -824,13 +856,14 @@ struct ChatView: View {
             data.append(chunk)
         }
 
+        if opaque { return .binary(data) }
         if isImage { return .image(data) }
 
         let maxCharacters = 200_000
         var text = ""
         var truncated = false
         if isPDF {
-            guard let document = PDFDocument(data: data), !document.isLocked else { throw FileImportError.noText }
+            guard let document = PDFDocument(data: data), !document.isLocked else { return .binary(data) }
             var remaining = maxCharacters
             for index in 0..<document.pageCount {
                 if remaining == 0 { truncated = true; break }
@@ -847,14 +880,14 @@ struct ChatView: View {
             guard let decoded,
                   !decoded.unicodeScalars.contains(where: {
                       $0.value < 32 && ![9, 10, 12, 13].contains($0.value)
-                  }) else { throw FileImportError.unsupported }
+                  }) else { return .binary(data) }
             let prefix = decoded.prefix(maxCharacters)
             text = String(prefix)
             truncated = prefix.endIndex != decoded.endIndex
         }
 
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw FileImportError.noText
+            return .binary(data)
         }
         return .text(text, truncated: truncated)
     }
@@ -892,6 +925,7 @@ struct ChatView: View {
                             .foregroundStyle(Theme.textSecondary)
                             .lineLimit(1)
                         Button {
+                            attachedBinaryFile = nil
                             attachedFileText = nil
                             attachedFileName = nil
                         } label: {
@@ -928,6 +962,7 @@ struct ChatView: View {
                 }
                 attachedImage = jpeg
                 attachedImageName = "照片.jpg"
+                attachedBinaryFile = nil
                 attachedFileText = nil
                 attachedFileName = nil
                 fileImportTruncated = false
@@ -1072,7 +1107,8 @@ struct ChatView: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .animation(reduceComposerMotion ? nil : .easeInOut(duration: 0.18), value: shouldStop)
-        .accessibilityLabel(L10n.t(shouldStop ? "停止生成" : app.chatBusy ? "插入对话" : "发送"))
+        .accessibilityLabel(L10n.t(shouldStop ? "停止生成"
+            : attachedBinaryFile != nil ? "保存本机附件" : app.chatBusy ? "插入对话" : "发送"))
     }
 
 }
@@ -1256,7 +1292,8 @@ private struct MessageRow: View, Equatable {
               lhs.message.isError == rhs.message.isError,
               lhs.message.deliverables == rhs.message.deliverables,
               lhs.message.imageJPEG == rhs.message.imageJPEG,
-              lhs.message.fileName == rhs.message.fileName else { return false }
+              lhs.message.fileName == rhs.message.fileName,
+              lhs.message.localAttachment == rhs.message.localAttachment else { return false }
         let lSteps = lhs.message.toolSteps
         let rSteps = rhs.message.toolSteps
         return lSteps?.count == rSteps?.count && lSteps?.last == rSteps?.last
@@ -1337,7 +1374,9 @@ private struct MessageRow: View, Equatable {
                             .frame(maxWidth: 240, maxHeight: 240)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                    if let name = message.fileName {
+                    if let attachment = message.localAttachment {
+                        localFileBadge(attachment)
+                    } else if let name = message.fileName {
                         HStack(spacing: 5) {
                             Image(systemName: "doc.text.fill")
                                 .font(.system(size: 9))
@@ -1492,6 +1531,33 @@ private struct MessageRow: View, Equatable {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private func localFileBadge(_ attachment: LocalChatAttachment) -> some View {
+        if let url = app.localAttachmentURL(attachment) {
+            ShareLink(item: url) {
+                HStack(spacing: 8) {
+                    Image(systemName: "doc")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: attachment.name).lineLimit(1)
+                        Text(ByteCountFormatter.string(fromByteCount: Int64(attachment.byteCount),
+                                                       countStyle: .file))
+                            .font(.caption2)
+                    }
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .font(.footnote)
+                .foregroundStyle(Theme.userBubbleText)
+                .padding(7)
+                .background(Theme.dynamicWhite(0.07), in: RoundedRectangle(cornerRadius: 9))
+            }
+            .accessibilityHint(L10n.t("分享本机原件"))
+        } else {
+            Label(attachment.name, systemImage: "doc")
+                .font(.footnote)
+                .foregroundStyle(Theme.userBubbleText)
         }
     }
 

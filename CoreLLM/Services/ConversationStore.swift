@@ -30,15 +30,62 @@ final class ConversationStore {
 
     func save(_ conversation: Conversation) {
         do {
-            let data = try encoder.encode(conversation)
-            try data.write(to: url(for: conversation.id), options: .atomic)
+            try writeConversation(conversation)
         } catch {
             NSLog("ConversationStore save failed: %@", error.localizedDescription)
         }
     }
 
+    func saveWithAttachment(_ conversation: Conversation,
+                            attachment: LocalChatAttachment, bytes: Data) throws {
+        guard bytes.count == attachment.byteCount,
+              let destination = attachmentURL(attachment, conversationID: conversation.id, mustExist: false) else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+        let parent = destination.deletingLastPathComponent()
+        let files = FileManager.default
+        do {
+            try files.createDirectory(at: parent, withIntermediateDirectories: true)
+            var root = attachmentRoot(for: conversation.id)
+            var properties = URLResourceValues()
+            properties.isExcludedFromBackup = true
+            try root.setResourceValues(properties)
+            try bytes.write(to: destination, options: [.atomic, .completeFileProtection])
+            try writeConversation(conversation)
+        } catch {
+            try? files.removeItem(at: parent)
+            throw error
+        }
+    }
+
+    func attachmentURL(_ attachment: LocalChatAttachment, conversationID: UUID,
+                       mustExist: Bool = true) -> URL? {
+        let name = attachment.name
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/"),
+              !name.contains("\0") else { return nil }
+        let url = attachmentRoot(for: conversationID)
+            .appendingPathComponent(attachment.id.uuidString, isDirectory: true)
+            .appendingPathComponent(name, isDirectory: false)
+        return !mustExist || FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
     func delete(_ id: UUID) {
-        try? FileManager.default.removeItem(at: url(for: id))
+        let files = FileManager.default
+        let record = url(for: id)
+        if files.fileExists(atPath: record.path) {
+            do { try files.removeItem(at: record) } catch { return }
+        }
+        try? files.removeItem(at: attachmentRoot(for: id))
+    }
+
+    private func attachmentRoot(for id: UUID) -> URL {
+        directory.appendingPathComponent(".Attachments", isDirectory: true)
+            .appendingPathComponent(id.uuidString, isDirectory: true)
+    }
+
+    private func writeConversation(_ conversation: Conversation) throws {
+        let data = try encoder.encode(conversation)
+        try data.write(to: url(for: conversation.id), options: .atomic)
     }
 
     func rename(_ id: UUID, title: String) {

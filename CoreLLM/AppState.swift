@@ -1131,6 +1131,37 @@ final class AppState {
 
     // MARK: - Chat
 
+    // Binary items are local conversation records, not Agent inputs or provider uploads.
+    func saveLocalBinaryAttachment(name: String, bytes: Data, note: String) throws {
+        let attachment = LocalChatAttachment(name: name, byteCount: bytes.count)
+        var message = ChatMessage.user(note)
+        message.localAttachment = attachment
+        message.fileName = name
+
+        var conversation = conversations.first(where: { $0.id == currentConversationID })
+            ?? Conversation(id: currentConversationID, title: currentTitle,
+                            messages: [], createdAt: currentConversationCreatedAt)
+        conversation.messages = messages + [message]
+        if currentTitle == "新对话" || currentTitle.isEmpty {
+            conversation.title = Self.makeConversationTitle(text: note, image: false, fileName: name)
+        } else {
+            conversation.title = currentTitle
+        }
+        conversation.updatedAt = Date()
+        conversation.modelID = settings.selectedModelID
+        conversation.modelName = settings.useSystemModel ? "Apple 系统模型" : selectedModel?.shortName
+
+        try ConversationStore.shared.saveWithAttachment(conversation, attachment: attachment, bytes: bytes)
+        messages.append(message)
+        currentTitle = conversation.title
+        refreshConversations()
+        UserDefaults.standard.set(currentConversationID.uuidString, forKey: currentConversationKey)
+    }
+
+    func localAttachmentURL(_ attachment: LocalChatAttachment) -> URL? {
+        ConversationStore.shared.attachmentURL(attachment, conversationID: currentConversationID)
+    }
+
     @discardableResult
     func send(_ text: String,
               imageJPEG: Data? = nil,
@@ -1400,7 +1431,14 @@ final class AppState {
     private func historyMessage(_ message: ChatMessage, fileLimit: Int) -> ChatMessage {
         var copy = message
         copy.isStreaming = false
-        var content = message.content
+        copy.localAttachment = nil
+        if message.localAttachment != nil {
+            copy.fileName = nil
+            copy.content = message.content.isEmpty
+                ? "[本机附件未发送；模型未收到该文件。]"
+                : message.content + "\n[本机附件未发送；模型未收到该文件。]"
+        }
+        var content = copy.content
         if let fileText = message.fileText, !fileText.isEmpty {
             let trimmed = String(fileText.prefix(fileLimit))
             let note = trimmed.count < fileText.count ? "\n（附件内容已截断，仅保留前 \(fileLimit) 字）" : ""

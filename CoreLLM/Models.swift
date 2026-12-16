@@ -33,6 +33,12 @@ struct DeliverableFile: Codable, Hashable, Identifiable {
     var id: String { path }
 }
 
+struct LocalChatAttachment: Codable, Equatable, Sendable {
+    var id: UUID = UUID()
+    let name: String
+    let byteCount: Int
+}
+
 struct ChatMessage: Identifiable, Codable, Equatable {
     var id: UUID = UUID()
     var role: ChatRole
@@ -46,6 +52,7 @@ struct ChatMessage: Identifiable, Codable, Equatable {
     var imageName: String? = nil
     var fileText: String? = nil
     var fileName: String? = nil
+    var localAttachment: LocalChatAttachment? = nil
     var toolSteps: [ChatToolStep]? = nil
     var deliverables: [DeliverableFile]? = nil
 
