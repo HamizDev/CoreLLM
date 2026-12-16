@@ -1,5 +1,5 @@
 #!/bin/sh
-# Merge the two PeakLLM Developer IPA release parts on macOS / Linux.
+# Merge the two CoreLLM Developer IPA release parts on macOS / Linux.
 # Usage:
 #   ./merge-developer-ipa.sh [directory-containing-parts] [output.ipa]
 # If no directory is given, looks in the current directory, then beside this script.
@@ -10,18 +10,18 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
 if [ "${1:-}" != "" ]; then
   DIR=$1
-elif [ -f "PeakLLM-developer.ipa.part1" ] && [ -f "PeakLLM-developer.ipa.part2" ]; then
+elif [ -f "CoreLLM-developer.ipa.part1" ] && [ -f "CoreLLM-developer.ipa.part2" ]; then
   DIR=$PWD
 else
   DIR=$SCRIPT_DIR
 fi
 
-PART1="PeakLLM-developer.ipa.part1"
-PART2="PeakLLM-developer.ipa.part2"
-OUT=${2:-PeakLLM-developer.ipa}
+PART1="CoreLLM-developer.ipa.part1"
+PART2="CoreLLM-developer.ipa.part2"
+OUT=${2:-CoreLLM-developer.ipa}
 
-EXPECT1="71bbe65be164bd3b894d41923979857882d23cbdf5bfd89d6b20131f8da399e5"
-EXPECT2="e4900f2b4e6345a1a74faa18c07f56cad0a66dc7ba2458fea3aa6c4b4d220740"
+EXPECT1="9535768d0a21e5e29e47472e2c554baea9a01e702dd5360d6682297ba5175214"
+EXPECT2="d8c209afa35b2ea258b6929fd7f402e29245bcfd032e84e227c92342e62f2b80"
 
 cd -- "$DIR"
 
