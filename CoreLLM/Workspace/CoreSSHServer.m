@@ -106,43 +106,43 @@ typedef int (*CoreGetStatusFn)(void);
 typedef int (*CoreKillFn)(void);
 
 // MAIN-linked commands in CoreShellCommands.m, resolved by ios_system via RTLD_DEFAULT.
-extern int peak_truncate_main(int argc, char **argv);
-extern int peak_umask_main(int argc, char **argv);
-extern int peak_xattr_main(int argc, char **argv);
-extern int peak_mktemp_main(int argc, char **argv);
-extern int peak_install_main(int argc, char **argv);
-extern int peak_which_main(int argc, char **argv);
-extern int peak_xcodebuild_main(int argc, char **argv);
-extern int peak_xcrun_main(int argc, char **argv);
-extern int peak_xcode_select_main(int argc, char **argv);
-extern int peak_codesign_main(int argc, char **argv);
-extern int peak_ldid_main(int argc, char **argv);
-extern int peak_zsign_main(int argc, char **argv);
-extern int peak_swift_main(int argc, char **argv);
-extern int peak_swiftc_main(int argc, char **argv);
-extern int peak_actool_main(int argc, char **argv);
-extern int peak_bash_main(int argc, char **argv);
-extern int peak_zsh_main(int argc, char **argv);
-extern int peak_jb_main(int argc, char **argv);
+extern int core_truncate_main(int argc, char **argv);
+extern int core_umask_main(int argc, char **argv);
+extern int core_xattr_main(int argc, char **argv);
+extern int core_mktemp_main(int argc, char **argv);
+extern int core_install_main(int argc, char **argv);
+extern int core_which_main(int argc, char **argv);
+extern int core_xcodebuild_main(int argc, char **argv);
+extern int core_xcrun_main(int argc, char **argv);
+extern int core_xcode_select_main(int argc, char **argv);
+extern int core_codesign_main(int argc, char **argv);
+extern int core_ldid_main(int argc, char **argv);
+extern int core_zsign_main(int argc, char **argv);
+extern int core_swift_main(int argc, char **argv);
+extern int core_swiftc_main(int argc, char **argv);
+extern int core_actool_main(int argc, char **argv);
+extern int core_bash_main(int argc, char **argv);
+extern int core_zsh_main(int argc, char **argv);
+extern int core_jb_main(int argc, char **argv);
 static void *const CoreShellCommandsAnchor[] __attribute__((used)) = {
-    (void *)peak_truncate_main,
-    (void *)peak_umask_main,
-    (void *)peak_xattr_main,
-    (void *)peak_mktemp_main,
-    (void *)peak_install_main,
-    (void *)peak_which_main,
-    (void *)peak_xcodebuild_main,
-    (void *)peak_xcrun_main,
-    (void *)peak_xcode_select_main,
-    (void *)peak_codesign_main,
-    (void *)peak_ldid_main,
-    (void *)peak_zsign_main,
-    (void *)peak_swift_main,
-    (void *)peak_swiftc_main,
-    (void *)peak_actool_main,
-    (void *)peak_bash_main,
-    (void *)peak_zsh_main,
-    (void *)peak_jb_main,
+    (void *)core_truncate_main,
+    (void *)core_umask_main,
+    (void *)core_xattr_main,
+    (void *)core_mktemp_main,
+    (void *)core_install_main,
+    (void *)core_which_main,
+    (void *)core_xcodebuild_main,
+    (void *)core_xcrun_main,
+    (void *)core_xcode_select_main,
+    (void *)core_codesign_main,
+    (void *)core_ldid_main,
+    (void *)core_zsign_main,
+    (void *)core_swift_main,
+    (void *)core_swiftc_main,
+    (void *)core_actool_main,
+    (void *)core_bash_main,
+    (void *)core_zsh_main,
+    (void *)core_jb_main,
 };
 static volatile void *gCoreShellCommandsAnchor = NULL;
 

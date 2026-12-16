@@ -3,7 +3,7 @@ import Darwin
 import MachO
 
 /// 端侧完整 Swift 6.4.2 编译器桥：
-/// - PeakSwiftToolchain.dylib 内嵌 Appwright（AGPL-3.0）的 in-process swift-frontend + ld64.lld
+/// - CoreSwiftToolchain.dylib 内嵌 Appwright（AGPL-3.0）的 in-process swift-frontend + ld64.lld
 ///   （由 Appwright.app 的 ToolchainKit 静态链接产物转换而来，Swift 6.4.2 / swiftlang-6.4.2.1.9）
 /// - 通过 dlopen + 镜像基址偏移调用 otc_frontend / otc_link / otc_link_can_run_again，
 ///   不需要 fork/exec 子进程，符合非越狱 iOS 沙盒限制。
@@ -13,7 +13,7 @@ enum OnDeviceSwift {
     static let versionString = "Swift version 6.4.2 (swift-6.4.2-RELEASE)"
     static let compilerID = "swiftlang-6.4.2.1.9"
 
-    // 相对 PeakSwiftToolchain.dylib Mach-O 镜像基址（__TEXT vmaddr 0x100000000）的固定偏移。
+    // 相对 CoreSwiftToolchain.dylib Mach-O 镜像基址（__TEXT vmaddr 0x100000000）的固定偏移。
     private static let frontendOffset: UInt = 0x0A30BC4
     private static let linkOffset: UInt = 0x0A30F18
     private static let canRunAgainOffset: UInt = 0x0A31050
@@ -48,7 +48,7 @@ enum OnDeviceSwift {
         defer { loadLock.unlock() }
         if loaded { return frontendFn != nil && linkFn != nil }
         loaded = true
-        let path = frameworksDir + "/PeakSwiftToolchain.dylib"
+        let path = frameworksDir + "/CoreSwiftToolchain.dylib"
         let fm = FileManager.default
         guard fm.fileExists(atPath: path) else {
             loadErrorText = "缺少 \(path)"
@@ -65,7 +65,7 @@ enum OnDeviceSwift {
         for i in 0..<count {
             guard let namePtr = _dyld_get_image_name(i) else { continue }
             let name = String(cString: namePtr)
-            if name.hasSuffix("/PeakSwiftToolchain.dylib") || name == "PeakSwiftToolchain.dylib" {
+            if name.hasSuffix("/CoreSwiftToolchain.dylib") || name == "CoreSwiftToolchain.dylib" {
                 if let header = _dyld_get_image_header(i) {
                     base = UnsafeMutableRawPointer(mutating: UnsafeRawPointer(header))
                 }

@@ -142,7 +142,7 @@ static int CoreCopyRegularFile(const char *source, const char *destination,
 #pragma mark - which
 
 __attribute__((used, visibility("default")))
-int peak_which_main(int argc, char **argv)
+int core_which_main(int argc, char **argv)
 {
     FILE *out = CoreCmdOut();
     FILE *err = CoreCmdErr();
@@ -194,7 +194,7 @@ int peak_which_main(int argc, char **argv)
 #pragma mark - truncate
 
 __attribute__((used, visibility("default")))
-int peak_truncate_main(int argc, char **argv)
+int core_truncate_main(int argc, char **argv)
 {
     FILE *err = CoreCmdErr();
     int noCreate = 0;
@@ -276,7 +276,7 @@ int peak_truncate_main(int argc, char **argv)
 #pragma mark - umask
 
 __attribute__((used, visibility("default")))
-int peak_umask_main(int argc, char **argv)
+int core_umask_main(int argc, char **argv)
 {
     FILE *out = CoreCmdOut();
     FILE *err = CoreCmdErr();
@@ -298,7 +298,7 @@ int peak_umask_main(int argc, char **argv)
 #pragma mark - mktemp
 
 __attribute__((used, visibility("default")))
-int peak_mktemp_main(int argc, char **argv)
+int core_mktemp_main(int argc, char **argv)
 {
     FILE *out = CoreCmdOut();
     FILE *err = CoreCmdErr();
@@ -433,7 +433,7 @@ static int CoreXattrList(const char *path, int longFormat, int countPrefix, FILE
 }
 
 __attribute__((used, visibility("default")))
-int peak_xattr_main(int argc, char **argv)
+int core_xattr_main(int argc, char **argv)
 {
     FILE *out = CoreCmdOut();
     FILE *err = CoreCmdErr();
@@ -528,7 +528,7 @@ int peak_xattr_main(int argc, char **argv)
 #pragma mark - install
 
 __attribute__((used, visibility("default")))
-int peak_install_main(int argc, char **argv)
+int core_install_main(int argc, char **argv)
 {
     FILE *err = CoreCmdErr();
     int directoryMode = 0;
@@ -616,7 +616,7 @@ int peak_install_main(int argc, char **argv)
     return status;
 }
 
-// MARK: - /var/jb 转换后的原生存取命令加载器（Main 命令 peak_jb_main）
+// MARK: - /var/jb 转换后的原生存取命令加载器（Main 命令 core_jb_main）
 
 typedef struct {
     void *entry;
@@ -636,7 +636,7 @@ static void *CoreJBWorker(void *raw)
 static pthread_mutex_t gCoreJBFdMutex = PTHREAD_MUTEX_INITIALIZER;
 
 __attribute__((used, visibility("default")))
-int peak_jb_main(int argc, char **argv)
+int core_jb_main(int argc, char **argv)
 {
     if (argc < 1 || !argv[0]) return 2;
     static NSDictionary *meta = nil;
@@ -730,7 +730,7 @@ int peak_jb_main(int argc, char **argv)
 
 extern char *CoreToolchainRunArgv(int argc, char **argv, const char *cwd, int *status);
 
-static int peak_toolchain_main(int argc, char **argv)
+static int core_toolchain_main(int argc, char **argv)
 {
     char cwd[PATH_MAX];
     if (!getcwd(cwd, sizeof(cwd))) {
@@ -750,27 +750,27 @@ static int peak_toolchain_main(int argc, char **argv)
 }
 
 __attribute__((used, visibility("default")))
-int peak_xcodebuild_main(int argc, char **argv) { return peak_toolchain_main(argc, argv); }
+int core_xcodebuild_main(int argc, char **argv) { return core_toolchain_main(argc, argv); }
 __attribute__((used, visibility("default")))
-int peak_xcrun_main(int argc, char **argv) { return peak_toolchain_main(argc, argv); }
+int core_xcrun_main(int argc, char **argv) { return core_toolchain_main(argc, argv); }
 __attribute__((used, visibility("default")))
-int peak_xcode_select_main(int argc, char **argv) { return peak_toolchain_main(argc, argv); }
+int core_xcode_select_main(int argc, char **argv) { return core_toolchain_main(argc, argv); }
 __attribute__((used, visibility("default")))
-int peak_codesign_main(int argc, char **argv) { return peak_toolchain_main(argc, argv); }
+int core_codesign_main(int argc, char **argv) { return core_toolchain_main(argc, argv); }
 __attribute__((used, visibility("default")))
-int peak_ldid_main(int argc, char **argv) { return peak_toolchain_main(argc, argv); }
+int core_ldid_main(int argc, char **argv) { return core_toolchain_main(argc, argv); }
 __attribute__((used, visibility("default")))
-int peak_zsign_main(int argc, char **argv) { return peak_toolchain_main(argc, argv); }
+int core_zsign_main(int argc, char **argv) { return core_toolchain_main(argc, argv); }
 __attribute__((used, visibility("default")))
-int peak_swift_main(int argc, char **argv) { return peak_toolchain_main(argc, argv); }
+int core_swift_main(int argc, char **argv) { return core_toolchain_main(argc, argv); }
 __attribute__((used, visibility("default")))
-int peak_swiftc_main(int argc, char **argv) { return peak_toolchain_main(argc, argv); }
+int core_swiftc_main(int argc, char **argv) { return core_toolchain_main(argc, argv); }
 __attribute__((used, visibility("default")))
-int peak_actool_main(int argc, char **argv) { return peak_toolchain_main(argc, argv); }
+int core_actool_main(int argc, char **argv) { return core_toolchain_main(argc, argv); }
 __attribute__((used, visibility("default")))
-int peak_bash_main(int argc, char **argv) { return peak_toolchain_main(argc, argv); }
+int core_bash_main(int argc, char **argv) { return core_toolchain_main(argc, argv); }
 __attribute__((used, visibility("default")))
-int peak_zsh_main(int argc, char **argv) { return peak_toolchain_main(argc, argv); }
+int core_zsh_main(int argc, char **argv) { return core_toolchain_main(argc, argv); }
 
 #else
 
