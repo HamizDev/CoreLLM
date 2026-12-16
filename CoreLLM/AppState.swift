@@ -1178,15 +1178,14 @@ final class AppState {
         }
         guard !trimmed.isEmpty || imageJPEG != nil || fileText != nil else { return false }
 
-        if !cloud.enabled && settings.useSystemModel {
-            if imageJPEG != nil || fileText != nil {
-                errorMessage = "Apple 系统模型模式暂不支持图片/文件附件，请切换到本地 Qwen 或云端 API。"
-                return false
-            }
-            messages.append(.user(trimmed))
-            saveMessages()
-            generateSystem()
-            return true
+        let useAppleModel = !cloud.enabled && settings.useSystemModel
+        if useAppleModel && imageJPEG != nil {
+            errorMessage = "Apple 系统模型模式暂不支持图片，可改发提取后的文档文字。"
+            return false
+        }
+        if useAppleModel && !systemAvailable {
+            errorMessage = systemAvailability
+            return false
         }
 
         if cloud.enabled && imageJPEG != nil && !cloud.supportsVision {
@@ -1207,6 +1206,11 @@ final class AppState {
             currentTitle = Self.makeConversationTitle(text: displayText, image: imageJPEG != nil, fileName: fileName)
         }
         saveMessages()
+
+        if useAppleModel {
+            generateSystem()
+            return true
+        }
 
         if allowAgent && !settings.useSystemModel && imageJPEG == nil && fileText == nil {
             if cloud.enabled && !cloud.isConfigured {
@@ -2073,7 +2077,8 @@ final class AppState {
             errorMessage = systemAvailability
             return
         }
-        guard let lastUser = messages.last(where: { $0.role == .user })?.content else { return }
+        guard let user = messages.last(where: { $0.role == .user && $0.localAttachment == nil }) else { return }
+        let lastUser = historyMessage(user, fileLimit: 2_000).content
         if systemSessionDirty {
             systemEngine.reset(systemPrompt: effectiveSystemPromptWithContext)
             systemSessionDirty = false

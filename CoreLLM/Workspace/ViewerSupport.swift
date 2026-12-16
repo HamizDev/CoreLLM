@@ -978,7 +978,7 @@ final class ZipArchive {
     let data: Data
     let entries: [ZipEntry]
 
-    init(data: Data) throws {
+    init(data: Data, maximumEntries: Int = 65_534) throws {
         self.data = data
         let count = data.count
         guard count >= 22 else { throw ZipArchiveError.invalid("文件太小，不是有效的 ZIP 压缩包") }
@@ -1000,7 +1000,7 @@ final class ZipArchive {
         if totalEntries == 0xFFFF || cdOffset == 0xFFFFFFFF || cdSize == 0xFFFFFFFF {
             throw ZipArchiveError.invalid("暂不支持 ZIP64 压缩包")
         }
-        guard cdOffset >= 0, cdSize >= 0, cdOffset + cdSize <= count else {
+        guard totalEntries <= maximumEntries, cdOffset >= 0, cdSize >= 0, cdOffset + cdSize <= count else {
             throw ZipArchiveError.invalid("ZIP 中央目录损坏")
         }
         var offset = cdOffset
@@ -1044,12 +1044,12 @@ final class ZipArchive {
         self.entries = parsed
     }
 
-    func extract(_ entry: ZipEntry) throws -> Data {
+    func extract(_ entry: ZipEntry, expandedByteLimit: Int = 512 * 1024 * 1024) throws -> Data {
         guard (entry.flags & 0x1) == 0 else {
             throw ZipArchiveError.invalid("加密的 ZIP 条目暂不支持：\(entry.name)")
         }
         if entry.isDirectory { return Data() }
-        let limit = 512 * 1024 * 1024
+        let limit = min(max(0, expandedByteLimit), 512 * 1024 * 1024)
         guard entry.uncompressedSize >= 0, entry.uncompressedSize <= limit else {
             throw ZipArchiveError.invalid("ZIP 条目解压后过大：\(entry.name)")
         }
@@ -1066,6 +1066,9 @@ final class ZipArchive {
         guard start >= 0, end <= data.count, start <= end else {
             throw ZipArchiveError.invalid("ZIP 条目数据越界：\(entry.name)")
         }
+        if entry.method == 0, entry.compressedSize != entry.uncompressedSize {
+            throw ZipArchiveError.invalid("ZIP 条目的大小不一致：\(entry.name)")
+        }
         let compressed = data.subdata(in: (data.startIndex + start)..<(data.startIndex + end))
         let output: Data
         switch entry.method {
@@ -1075,6 +1078,9 @@ final class ZipArchive {
             output = try Self.inflateRaw(compressed, expectedSize: entry.uncompressedSize, limit: limit)
         default:
             throw ZipArchiveError.invalid("不支持的 ZIP 压缩方式 \(entry.method)：\(entry.name)")
+        }
+        guard output.count == entry.uncompressedSize else {
+            throw ZipArchiveError.invalid("ZIP 条目的解压大小不一致：\(entry.name)")
         }
         if !output.isEmpty {
             let actual = output.withUnsafeBytes { raw -> UInt32 in

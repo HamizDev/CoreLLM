@@ -3,6 +3,7 @@ import PhotosUI
 import UniformTypeIdentifiers
 import PDFKit
 import ImageIO
+import Vision
 
 struct ChatView: View {
     @Environment(AppState.self) private var app
@@ -586,7 +587,7 @@ struct ChatView: View {
                     .foregroundStyle(Theme.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else if fileImportTruncated, attachedFileName != nil {
-                Text(L10n.t("文件过长，只附上前 20 万字。"))
+                Text(L10n.t("只附上了文档的前一部分。页数多的文件建议拆开分次发送。"))
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -812,7 +813,7 @@ struct ChatView: View {
         case tooLarge, unsupported
         var message: String {
             switch self {
-            case .tooLarge: return "文件超过 12 MB，请先拆分或压缩。"
+            case .tooLarge: return "文件超过 32 MB，请先拆分或压缩。"
             case .unsupported: return "请选择单个文件，而不是文件夹。"
             }
         }
@@ -837,7 +838,7 @@ struct ChatView: View {
     nonisolated private static func decodeSelectedFile(at file: URL) throws -> FileImportPayload {
         let values = try file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentTypeKey])
         guard values.isRegularFile == true else { throw FileImportError.unsupported }
-        let limit = 12 * 1024 * 1024
+        let limit = 32 * 1024 * 1024
         if let size = values.fileSize, size > limit { throw FileImportError.tooLarge }
 
         let inferred = UTType(filenameExtension: file.pathExtension)
@@ -856,19 +857,39 @@ struct ChatView: View {
             data.append(chunk)
         }
 
+        let maxCharacters = 200_000
+        if file.pathExtension.lowercased() == "docx" {
+            guard let (text, truncated) = readDOCXText(data, maxCharacters: maxCharacters) else {
+                return .binary(data)
+            }
+            return .text(text, truncated: truncated)
+        }
         if opaque { return .binary(data) }
         if isImage { return .image(data) }
 
-        let maxCharacters = 200_000
         var text = ""
         var truncated = false
         if isPDF {
             guard let document = PDFDocument(data: data), !document.isLocked else { return .binary(data) }
+            let maxPDFPages = 120
+            let maxScannedPages = 12
+            var scannedPages = 0
             var remaining = maxCharacters
-            for index in 0..<document.pageCount {
+            let pagesToRead = min(document.pageCount, maxPDFPages)
+            truncated = pagesToRead < document.pageCount
+            for index in 0..<pagesToRead {
                 if remaining == 0 { truncated = true; break }
-                guard let page = document.page(at: index)?.string, !page.isEmpty else { continue }
-                let block = text.isEmpty ? page : "\n\n" + page
+                guard let pdfPage = document.page(at: index) else { truncated = true; break }
+                let page = pdfPage
+                var pageText = page.string ?? ""
+                if pageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    guard scannedPages < maxScannedPages else { truncated = true; break }
+                    scannedPages += 1
+                    pageText = (try? recognizeScannedPage(page)) ?? ""
+                    if pageText.isEmpty { truncated = true }
+                }
+                guard !pageText.isEmpty else { continue }
+                let block = "\(text.isEmpty ? "" : "\n\n")[PDF 第 \(index + 1) 页]\n" + pageText
                 let prefix = block.prefix(remaining)
                 text.append(contentsOf: prefix)
                 remaining -= prefix.count
@@ -890,6 +911,109 @@ struct ChatView: View {
             return .binary(data)
         }
         return .text(text, truncated: truncated)
+    }
+
+    nonisolated private static func readDOCXText(_ data: Data, maxCharacters: Int) -> (String, Bool)? {
+        // Read one known text part only, in memory. No macros, package relationships,
+        // nested archives, external URLs, or extracted paths are used.
+        guard let archive = try? ZipArchive(data: data, maximumEntries: 4_096) else { return nil }
+        let mainParts = archive.entries.filter { $0.name == "word/document.xml" }
+        guard mainParts.count == 1, let entry = mainParts.first, !entry.isSymlink,
+              let xml = try? archive.extract(entry, expandedByteLimit: 4 * 1024 * 1024) else { return nil }
+        let utf16 = xml.starts(with: [0xFF, 0xFE]) || xml.starts(with: [0xFE, 0xFF])
+        guard let source = String(data: xml, encoding: utf16 ? .utf16 : .utf8),
+              source.range(of: "<!DOCTYPE", options: .caseInsensitive) == nil else { return nil }
+
+        let parser = XMLParser(data: xml)
+        let body = WordBodyText(limit: maxCharacters)
+        parser.delegate = body
+        parser.shouldProcessNamespaces = true
+        parser.shouldResolveExternalEntities = false
+        let parsed = parser.parse()
+        guard parsed || body.truncated else { return nil }
+        let text = body.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        return (text, body.truncated)
+    }
+
+    private final class WordBodyText: NSObject, XMLParserDelegate {
+        private let namespaces: Set<String> = [
+            "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+            "http://purl.oclc.org/ooxml/wordprocessingml/main"
+        ]
+        private(set) var text = ""
+        private(set) var truncated = false
+        private var remaining: Int
+        private var inBody = false
+        private var inText = false
+
+        init(limit: Int) { remaining = limit }
+
+        func parser(_ parser: XMLParser, didStartElement elementName: String,
+                    namespaceURI: String?, qualifiedName qName: String?,
+                    attributes attributeDict: [String: String]) {
+            guard namespaces.contains(namespaceURI ?? "") else { return }
+            if elementName == "body" { inBody = true }
+            guard inBody else { return }
+            if elementName == "t" { inText = true }
+            if elementName == "tab" { append("\t", parser: parser) }
+            if elementName == "br" || elementName == "cr" { append("\n", parser: parser) }
+        }
+
+        func parser(_ parser: XMLParser, foundCharacters string: String) {
+            if inBody && inText { append(string, parser: parser) }
+        }
+
+        func parser(_ parser: XMLParser, didEndElement elementName: String,
+                    namespaceURI: String?, qualifiedName qName: String?) {
+            guard inBody, namespaces.contains(namespaceURI ?? "") else { return }
+            if elementName == "t" { inText = false }
+            if elementName == "p" { append("\n", parser: parser) }
+            if elementName == "body" { inBody = false; inText = false }
+        }
+
+        private func append(_ value: String, parser: XMLParser) {
+            let portion = value.prefix(remaining)
+            text.append(contentsOf: portion)
+            remaining -= portion.count
+            if portion.endIndex != value.endIndex {
+                truncated = true
+                parser.abortParsing()
+            }
+        }
+    }
+
+    nonisolated private static func recognizeScannedPage(_ pdfPage: PDFPage) throws -> String {
+        guard let page = pdfPage.pageRef else { return "" }
+        let box = page.getBoxRect(.cropBox).standardized
+        let needsRotation = abs(page.rotationAngle / 90) % 2 == 1
+        let w = needsRotation ? box.height : box.width
+        let h = needsRotation ? box.width : box.height
+        guard w.isFinite, h.isFinite, min(w, h) > 0 else { return "" }
+        let longestEdge = max(w, h)
+        let width = max(1, Int((w / longestEdge * 1_800).rounded(.up)))
+        let height = max(1, Int((h / longestEdge * 1_800).rounded(.up)))
+        guard width <= 1_801, height <= 1_801,
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return "" }
+        let canvas = CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height))
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(canvas)
+        context.concatenate(page.getDrawingTransform(.cropBox, rect: canvas, rotate: 0,
+                                                    preserveAspectRatio: true))
+        context.drawPDFPage(page)
+        guard let image = context.makeImage() else { return "" }
+
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        let supported = (try? request.supportedRecognitionLanguages()) ?? []
+        let preferred = ["zh-Hans", "zh-Hant", "en-US"].filter { supported.contains($0) }
+        if !preferred.isEmpty { request.recognitionLanguages = preferred }
+        request.automaticallyDetectsLanguage = true
+        request.usesLanguageCorrection = true
+        try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     }
 
     @ViewBuilder
