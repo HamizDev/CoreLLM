@@ -1331,18 +1331,22 @@ private struct MessageRow: View, Equatable {
                 }
 
                 if let stats = message.stats {
-                    HStack(spacing: 6) {
-                        if stats.outputTokens > 0 {
-                            MetricChip(icon: "speedometer", text: String(format: "%.1f t/s", stats.decodeTPS))
-                            MetricChip(icon: "text.word.spacing", text: "\(stats.outputTokens) tok")
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            if stats.outputTokens > 0 {
+                                MetricChip(icon: "speedometer", text: String(format: "%.1f t/s", stats.decodeTPS))
+                                MetricChip(icon: "text.word.spacing", text: "\(stats.outputTokens) tok")
+                            }
+                            if stats.promptTokens > 0 {
+                                MetricChip(icon: "arrow.up.circle", text: "\(stats.promptTokens) in")
+                            }
+                            if stats.ttft > 0 {
+                                MetricChip(icon: "timer", text: String(format: L10n.t("首字 %.1fs"), stats.ttft))
+                            }
+                            if let cost = stats.costUSD, cost > 0 {
+                                MetricChip(icon: "dollarsign.circle", text: String(format: "$%.4f", cost))
+                            }
                         }
-                        if stats.ttft > 0 {
-                            MetricChip(icon: "timer", text: String(format: L10n.t("首字 %.1fs"), stats.ttft))
-                        }
-                        if let cost = stats.costUSD, cost > 0 {
-                            MetricChip(icon: "dollarsign.circle", text: String(format: "$%.4f", cost))
-                        }
-                        Spacer()
                     }
                     .padding(.top, 1)
                 }

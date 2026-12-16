@@ -47,6 +47,13 @@ final class AppState {
     private var chatAgentConversationID: UUID?
     private var chatAgentLiveMessageID: UUID?
     private var chatAgentRunID: UUID?
+    private var chatAgentStartedAt = Date()
+    private var chatAgentPromptTokens = 0
+    private var chatAgentOutputTokens = 0
+    private var chatAgentGenSeconds: Double = 0
+    private var chatAgentFirstTTFT: Double = 0
+    private var chatAgentCostUSD: Double = 0
+    private var chatAgentHasCost = false
     var webSearching = false {
         didSet { if oldValue != webSearching { syncBackgroundPiP() } }
     }
@@ -1189,6 +1196,13 @@ final class AppState {
             chatAgent.needsToolsHint = WorkspaceAgent.taskNeedsTools(displayText)
             chatAgentAnswerConsumed = false
             chatAgentConversationID = currentConversationID
+            chatAgentStartedAt = Date()
+            chatAgentPromptTokens = 0
+            chatAgentOutputTokens = 0
+            chatAgentGenSeconds = 0
+            chatAgentFirstTTFT = 0
+            chatAgentCostUSD = 0
+            chatAgentHasCost = false
             var live = ChatMessage(role: .assistant)
             live.isStreaming = true
             live.toolSteps = []
@@ -1476,6 +1490,22 @@ final class AppState {
                                                     answer: answer,
                                                     workspace: workspace)
         message.deliverables = deliverables.isEmpty ? nil : deliverables
+        if !message.isError {
+            let totalWall = max(0.001, Date().timeIntervalSince(chatAgentStartedAt))
+            let approxOut = max(1, (answer.count + message.reasoning.count) / 3)
+            let outTok = chatAgentOutputTokens > 0 ? chatAgentOutputTokens : approxOut
+            let genTime = max(0.001, chatAgentGenSeconds > 0 ? chatAgentGenSeconds : totalWall)
+            let decodeTime = max(0.001, genTime > chatAgentFirstTTFT ? (genTime - chatAgentFirstTTFT) : genTime)
+            message.stats = GenerationStats(
+                promptTokens: chatAgentPromptTokens,
+                outputTokens: outTok,
+                promptTPS: 0,
+                decodeTPS: Double(outTok) / decodeTime,
+                ttft: chatAgentFirstTTFT > 0 ? chatAgentFirstTTFT : min(totalWall, genTime),
+                totalTime: totalWall,
+                costUSD: chatAgentHasCost ? chatAgentCostUSD : nil
+            )
+        }
         messages[index] = message
         chatAgentLiveMessageID = nil
         saveMessages()
@@ -1562,6 +1592,19 @@ final class AppState {
                                                            messages: messages,
                                                            maxTokens: max(768, maxTokens),
                                                            tools: tools)
+            let outTok = run.outputTokens > 0
+                ? run.outputTokens
+                : max(1, (run.text.count + run.reasoning.count) / 3)
+            chatAgentPromptTokens += run.promptTokens
+            chatAgentOutputTokens += outTok
+            chatAgentGenSeconds += max(0.001, run.totalTime)
+            if chatAgentFirstTTFT <= 0 {
+                chatAgentFirstTTFT = run.ttft > 0 ? run.ttft : run.totalTime
+            }
+            if let cost = run.costUSD, cost > 0 {
+                chatAgentCostUSD += cost
+                chatAgentHasCost = true
+            }
             return (run.text, run.finishReason, run.reasoning)
         }
 
@@ -1595,14 +1638,24 @@ final class AppState {
                 case .success(let run):
                     let reason: String? = (run.stopReason == .maxTokens || run.stopReason == .contextFull) ? "length" : "stop"
                     let raw = buffer.text
-                    if let endRange = raw.range(of: "</think>") {
-                        var thought = String(raw[..<endRange.lowerBound])
-                        if thought.hasPrefix("<think>") { thought.removeFirst("<think>".count) }
-                        thought = thought.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let clean = String(raw[endRange.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
-                        continuation.resume(returning: (clean, reason, thought))
-                    } else {
-                        continuation.resume(returning: (raw, reason, ""))
+                    Task { @MainActor [weak self] in
+                        if let self {
+                            self.chatAgentPromptTokens += run.stats.promptTokens
+                            self.chatAgentOutputTokens += run.stats.outputTokens
+                            self.chatAgentGenSeconds += max(0.001, run.stats.totalTime)
+                            if self.chatAgentFirstTTFT <= 0 && run.stats.ttft > 0 {
+                                self.chatAgentFirstTTFT = run.stats.ttft
+                            }
+                        }
+                        if let endRange = raw.range(of: "</think>") {
+                            var thought = String(raw[..<endRange.lowerBound])
+                            if thought.hasPrefix("<think>") { thought.removeFirst("<think>".count) }
+                            thought = thought.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let clean = String(raw[endRange.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                            continuation.resume(returning: (clean, reason, thought))
+                        } else {
+                            continuation.resume(returning: (raw, reason, ""))
+                        }
                     }
                 case .failure(let error):
                     continuation.resume(throwing: error)
