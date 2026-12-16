@@ -2,6 +2,7 @@ import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
 import PDFKit
+import ImageIO
 
 struct ChatView: View {
     @Environment(AppState.self) private var app
@@ -12,6 +13,9 @@ struct ChatView: View {
     @State private var attachedFileText: String?
     @State private var attachedFileName: String?
     @State private var showFileImporter = false
+    @State private var isReadingFile = false
+    @State private var fileImportError: String?
+    @State private var fileImportTruncated = false
     @State private var showSkills = ProcessInfo.processInfo.arguments.contains("--skills")
     @State private var showAgents = ProcessInfo.processInfo.arguments.contains("--agents")
     @State private var showContextInjection = ProcessInfo.processInfo.arguments.contains("--context-inject")
@@ -41,7 +45,7 @@ struct ChatView: View {
             composer
         }
         .fileImporter(isPresented: $showFileImporter,
-                      allowedContentTypes: Self.fileTypes,
+                      allowedContentTypes: [.item],
                       allowsMultipleSelection: false) { result in
             handleFileResult(result)
         }
@@ -86,13 +90,6 @@ struct ChatView: View {
                 focused = true
             }
         }
-    }
-
-    private static var fileTypes: [UTType] {
-        var types: [UTType] = [.pdf, .plainText, .sourceCode, .json, .text]
-        if let markdown = UTType(filenameExtension: "md") { types.append(markdown) }
-        if let yaml = UTType(filenameExtension: "yml") { types.append(yaml) }
-        return types
     }
 
     // MARK: - Header
@@ -563,6 +560,27 @@ struct ChatView: View {
                 .padding(.horizontal, 6)
             }
 
+            if isReadingFile {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(L10n.t("正在读取文件…"))
+                }
+                .font(.caption)
+                .foregroundStyle(Theme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let fileImportError {
+                Label(fileImportError, systemImage: "exclamationmark.circle")
+                    .font(.caption)
+                    .foregroundStyle(Theme.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if fileImportTruncated, attachedFileName != nil {
+                Text(L10n.t("文件过长，只附上前 20 万字。"))
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
             attachmentPreview
 
             permissionBar
@@ -639,6 +657,7 @@ struct ChatView: View {
             }
 
             attachmentButtons
+                .disabled(isReadingFile)
 
             HStack(spacing: 8) {
                 MetricChip(icon: "memorychip", text: "\(Hardware.formatGB(Hardware.availableGB())) 可用")
@@ -691,7 +710,8 @@ struct ChatView: View {
     }
 
     private var canSendInput: Bool {
-        !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard !isReadingFile else { return false }
+        return !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || attachedImage != nil
             || attachedFileText != nil
     }
@@ -725,6 +745,8 @@ struct ChatView: View {
         attachedFileText = nil
         attachedFileName = nil
         photoItem = nil
+        fileImportError = nil
+        fileImportTruncated = false
     }
 
     private func loadPhoto(_ item: PhotosPickerItem) async {
@@ -739,6 +761,8 @@ struct ChatView: View {
             await MainActor.run {
                 attachedImage = jpeg
                 attachedImageName = "图片.jpg"
+                fileImportError = nil
+                fileImportTruncated = false
                 attachedFileText = nil
                 attachedFileName = nil
             }
@@ -750,27 +774,138 @@ struct ChatView: View {
     private func handleFileResult(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
-            guard let url = urls.first else { return }
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
-            let ext = url.pathExtension.lowercased()
-            var text: String?
-            if ext == "pdf" {
-                text = PDFDocument(url: url)?.string
-            } else {
-                text = try? String(contentsOf: url, encoding: .utf8)
+            guard let url = urls.first, !isReadingFile else { return }
+            fileImportError = nil
+            isReadingFile = true
+            Task { @MainActor in
+                defer { isReadingFile = false }
+                do {
+                    let payload = try await Task.detached(priority: .userInitiated) {
+                        try Self.readSelectedFile(url)
+                    }.value
+                    switch payload {
+                    case .text(let text, let truncated):
+                        attachedFileText = text
+                        attachedFileName = url.lastPathComponent
+                        fileImportTruncated = truncated
+                        attachedImage = nil
+                        attachedImageName = nil
+                    case .image(let data):
+                        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                  kCGImageSourceCreateThumbnailWithTransform: true,
+                                  kCGImageSourceThumbnailMaxPixelSize: 1280
+                              ] as CFDictionary),
+                              let jpeg = UIImage(cgImage: thumbnail).jpegData(compressionQuality: 0.82) else {
+                            throw FileImportError.invalidImage
+                        }
+                        attachedImage = jpeg
+                        attachedImageName = (url.deletingPathExtension().lastPathComponent) + ".jpg"
+                        attachedFileText = nil
+                        attachedFileName = nil
+                        fileImportTruncated = false
+                    }
+                } catch let reason as FileImportError {
+                    fileImportError = L10n.t(reason.message)
+                } catch {
+                    fileImportError = L10n.t("读取失败：请确认文件已下载到本机，再重试。")
+                }
             }
-            guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                app.errorMessage = "无法读取该文件。支持 PDF、TXT、Markdown、JSON 和代码文本。"
-                return
-            }
-            attachedFileText = String(text.prefix(200_000))
-            attachedFileName = url.lastPathComponent
-            attachedImage = nil
-            attachedImageName = nil
         case .failure(let error):
-            app.errorMessage = "选择文件失败：\(error.localizedDescription)"
+            fileImportError = L10n.t("选择文件失败：\(error.localizedDescription)")
         }
+    }
+
+    private enum FileImportPayload: Sendable {
+        case text(String, truncated: Bool)
+        case image(Data)
+    }
+
+    private enum FileImportError: Error {
+        case tooLarge, unsupported, noText, invalidImage
+        var message: String {
+            switch self {
+            case .tooLarge: return "文件超过 12 MB，请先拆分或压缩。"
+            case .unsupported: return "此格式不能附到对话。可选图片、带文字的 PDF、TXT、日志或代码文本。"
+            case .noText: return "没读到可用文字。如果是扫描版 PDF，可以截成图片再附上。"
+            case .invalidImage: return "无法读取这张图片。"
+            }
+        }
+    }
+
+    nonisolated private static func readSelectedFile(_ url: URL) throws -> FileImportPayload {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+
+        // The picker grants access to this selection only. Files providers can
+        // supply a placeholder URL, so coordinate the read off the UI thread.
+        var coordinationError: NSError?
+        var result: Result<FileImportPayload, Error>?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { file in
+            result = Result { try decodeSelectedFile(at: file) }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let result else { throw FileImportError.unsupported }
+        return try result.get()
+    }
+
+    nonisolated private static func decodeSelectedFile(at file: URL) throws -> FileImportPayload {
+        let values = try file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .contentTypeKey])
+        guard values.isRegularFile == true else { throw FileImportError.unsupported }
+        let limit = 12 * 1024 * 1024
+        if let size = values.fileSize, size > limit { throw FileImportError.tooLarge }
+
+        let inferred = UTType(filenameExtension: file.pathExtension)
+        let isImage = [values.contentType, inferred].contains { $0?.conforms(to: .image) == true }
+        let isPDF = file.pathExtension.lowercased() == "pdf" || values.contentType?.conforms(to: .pdf) == true
+        if [values.contentType, inferred].contains(where: {
+            $0?.conforms(to: .archive) == true || $0?.conforms(to: .executable) == true
+        }) {
+            throw FileImportError.unsupported
+        }
+
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        var data = Data()
+        while let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
+            guard data.count + chunk.count <= limit else { throw FileImportError.tooLarge }
+            data.append(chunk)
+        }
+
+        if isImage { return .image(data) }
+
+        let maxCharacters = 200_000
+        var text = ""
+        var truncated = false
+        if isPDF {
+            guard let document = PDFDocument(data: data), !document.isLocked else { throw FileImportError.noText }
+            var remaining = maxCharacters
+            for index in 0..<document.pageCount {
+                if remaining == 0 { truncated = true; break }
+                guard let page = document.page(at: index)?.string, !page.isEmpty else { continue }
+                let block = text.isEmpty ? page : "\n\n" + page
+                let prefix = block.prefix(remaining)
+                text.append(contentsOf: prefix)
+                remaining -= prefix.count
+                if prefix.endIndex != block.endIndex { truncated = true; break }
+            }
+        } else {
+            let isUTF16 = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+            let decoded = isUTF16 ? String(data: data, encoding: .utf16) : String(data: data, encoding: .utf8)
+            guard let decoded,
+                  !decoded.unicodeScalars.contains(where: {
+                      $0.value < 32 && ![9, 10, 12, 13].contains($0.value)
+                  }) else { throw FileImportError.unsupported }
+            let prefix = decoded.prefix(maxCharacters)
+            text = String(prefix)
+            truncated = prefix.endIndex != decoded.endIndex
+        }
+
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw FileImportError.noText
+        }
+        return .text(text, truncated: truncated)
     }
 
     @ViewBuilder
@@ -832,6 +967,9 @@ struct ChatView: View {
                 attachmentLabel("图片", icon: "photo.on.rectangle")
             }
             Button {
+                guard !isReadingFile else { return }
+                focused = false
+                fileImportError = nil
                 showFileImporter = true
             } label: {
                 attachmentLabel("文件", icon: "doc.badge.plus")
