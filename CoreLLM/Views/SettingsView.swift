@@ -6,6 +6,7 @@ struct SettingsView: View {
     @State private var storageSummary = StorageCleaner.Summary()
     @State private var scanningStorage = false
     @State private var showClearWorkspaceConfirm = false
+    @State private var showClearAttachmentsConfirm = false
 
     var body: some View {
         @Bindable var app = app
@@ -51,6 +52,16 @@ struct SettingsView: View {
             }
         } message: {
             Text("仅删除 Documents/Workspace 里的文件和项目，不会删除已下载的 GGUF 模型、聊天记录、Agent 配置和 API Key。")
+        }
+        .alert("清空对话本地附件？", isPresented: $showClearAttachmentsConfirm) {
+            Button("取消", role: .cancel) {}
+            Button("确认清空", role: .destructive) {
+                let freed = StorageCleaner.clearChatAttachments()
+                refreshStorageSummary()
+                app.banner = "已清理对话本地附件，释放 \(Hardware.formatBytes(freed))"
+            }
+        } message: {
+            Text("仅删除聊天里保留在本地的原始二进制附件文件，不会删除文字聊天记录、模型、Workspace 或 Agent 配置。")
         }
         .sheet(isPresented: Binding(
             get: { app.showDiagnostics },
@@ -587,6 +598,8 @@ struct SettingsView: View {
                                bytes: storageSummary.buildArtifactBytes)
                     storageRow("Workspace 工作区总占用",
                                bytes: storageSummary.workspaceTotalBytes)
+                    storageRow("对话本地附件占用（.Attachments）",
+                               bytes: storageSummary.chatAttachmentBytes)
                 }
 
                 Toggle(isOn: Binding(
@@ -640,6 +653,14 @@ struct SettingsView: View {
                     }
                     .buttonStyle(GhostButtonStyle())
                     .foregroundStyle(Theme.red)
+
+                    if storageSummary.chatAttachmentBytes > 0 {
+                        Button("清本地附件") {
+                            showClearAttachmentsConfirm = true
+                        }
+                        .buttonStyle(GhostButtonStyle())
+                        .foregroundStyle(Theme.amber)
+                    }
                     Spacer()
                 }
             }
@@ -705,7 +726,7 @@ struct SettingsView: View {
                 HStack {
                     Text("CoreLLM").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textPrimary)
                     Spacer()
-                    Text("1.0.1 · llama.cpp b13171").font(.system(size: 9, design: .monospaced)).foregroundStyle(Theme.textTertiary)
+                    Text("1.0.2 · llama.cpp b13171").font(.system(size: 9, design: .monospaced)).foregroundStyle(Theme.textTertiary)
                 }
                 Text("本地推理优先；启用云端 API 后，聊天内容和 API Key 的使用会按所选服务商的条款处理。")
                     .font(.system(size: 10))

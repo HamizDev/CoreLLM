@@ -170,6 +170,7 @@ enum StorageCleaner {
         var buildArtifactBytes: UInt64 = 0
         var incompleteDownloadBytes: UInt64 = 0
         var workspaceTotalBytes: UInt64 = 0
+        var chatAttachmentBytes: UInt64 = 0
 
         var totalCleanableBytes: UInt64 {
             tempAndCacheBytes + buildArtifactBytes + incompleteDownloadBytes
@@ -188,16 +189,27 @@ enum StorageCleaner {
         ModelStore.documentsDirectory.appendingPathComponent("Workspace", isDirectory: true)
     }
 
+    private static var conversationsURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("CoreLLM/Conversations", isDirectory: true)
+    }
+
+    private static var chatAttachmentsURL: URL {
+        conversationsURL.appendingPathComponent(".Attachments", isDirectory: true)
+    }
+
     private static var cachesURL: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
     }
 
     static func scan() -> Summary {
         var summary = Summary()
-        summary.tempAndCacheBytes = tempBytes() + safeCacheBytes() + homeCacheBytes()
+        let orphanedBytes = orphanedAttachmentTargets().reduce(0) { $0 + itemSize($1) }
+        summary.tempAndCacheBytes = tempBytes() + safeCacheBytes() + homeCacheBytes() + orphanedBytes
         summary.buildArtifactBytes = buildArtifactTargets().reduce(0) { $0 + itemSize($1) }
         summary.incompleteDownloadBytes = incompleteDownloadTargets().reduce(0) { $0 + itemSize($1) }
         summary.workspaceTotalBytes = itemSize(workspaceURL)
+        summary.chatAttachmentBytes = itemSize(chatAttachmentsURL)
         return summary
     }
 
@@ -218,7 +230,7 @@ enum StorageCleaner {
         if fm.fileExists(atPath: libLogs.path) {
             freed += removeChildren(of: libLogs, skipPrefixes: [])
         }
-        for url in incompleteDownloadTargets() {
+        for url in incompleteDownloadTargets() + orphanedAttachmentTargets() {
             let sz = itemSize(url)
             if (try? fm.removeItem(at: url)) != nil {
                 freed += sz
@@ -250,11 +262,16 @@ enum StorageCleaner {
         removeChildren(of: workspaceURL, skipPrefixes: [])
     }
 
-    /// 轻量自动清理：仅清理 /tmp 与工作区编译临时碎片，适合任务完成后后台调用。
+    @discardableResult
+    static func clearChatAttachments() -> UInt64 {
+        removeChildren(of: chatAttachmentsURL, skipPrefixes: [])
+    }
+
+    /// 轻量自动清理：仅清理 /tmp（保留当前聊天草稿附件目录），适合任务完成后后台调用。
     @discardableResult
     static func quickAutoClean() -> UInt64 {
         let tmp = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-        return removeChildren(of: tmp, skipPrefixes: [])
+        return removeChildren(of: tmp, skipPrefixes: ["CoreLLMChatDrafts"])
     }
 
     // MARK: - Helpers
@@ -283,6 +300,18 @@ enum StorageCleaner {
         return items.filter { url in
             let ext = url.pathExtension.lowercased()
             return incompleteExts.contains(ext) || url.lastPathComponent.hasPrefix(".download")
+        }
+    }
+
+    private static func orphanedAttachmentTargets() -> [URL] {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: chatAttachmentsURL.path),
+              let items = try? fm.contentsOfDirectory(at: chatAttachmentsURL,
+                                                        includingPropertiesForKeys: nil,
+                                                        options: []) else { return [] }
+        return items.filter { folder in
+            let convFile = conversationsURL.appendingPathComponent("\(folder.lastPathComponent).json")
+            return !fm.fileExists(atPath: convFile.path)
         }
     }
 
